@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/ui/logo";
-import { nav, site } from "@/lib/site";
+import { nav } from "@/lib/site";
 
 /**
  * Routes whose first screen is a dark photograph. The header rides on top of
@@ -29,7 +29,7 @@ const noSubscription = () => () => {};
 const readFlag = () => document.cookie.split("; ").includes("rmi_signed_in=1");
 const useSignedIn = () => useSyncExternalStore(noSubscription, readFlag, () => false);
 
-export function SiteHeader({ whatsapp }: { whatsapp?: string }) {
+export function SiteHeader() {
   const pathname = usePathname();
   const signedIn = useSignedIn();
   const accountHref = signedIn ? "/rmi/account" : "/rmi/login";
@@ -92,8 +92,6 @@ export function SiteHeader({ whatsapp }: { whatsapp?: string }) {
   const outline = dark
     ? "border-bone-50/25 text-bone-50 hover:border-bone-50/60"
     : "border-forest-900/15 text-forest-900 hover:border-forest-900/40";
-
-  const whatsappHref = whatsapp || site.whatsapp;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">
@@ -162,16 +160,6 @@ export function SiteHeader({ whatsapp }: { whatsapp?: string }) {
               </nav>
 
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  aria-label="Message us on WhatsApp"
-                  className={`hidden h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 xl:flex ${outline}`}
-                >
-                  <WhatsAppIcon className="h-4.5 w-4.5" />
-                </a>
-
                 <Link
                   href={accountHref}
                   className={`hidden h-10 items-center rounded-full border px-5 text-[0.875rem] font-medium transition-colors duration-200 sm:inline-flex ${outline}`}
@@ -269,15 +257,6 @@ export function SiteHeader({ whatsapp }: { whatsapp?: string }) {
         </nav>
 
         <div className="mt-auto flex flex-col gap-3 pt-10">
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full text-[0.9375rem] text-bone-50/75 transition-colors duration-200 hover:text-bone-50"
-          >
-            <WhatsAppIcon className="h-4.5 w-4.5" />
-            Message us on WhatsApp
-          </a>
           <Link
             href={accountHref}
             className="inline-flex h-13 items-center justify-center rounded-full border border-bone-50/30 px-6 font-medium text-bone-50 transition-[background-color,transform] duration-200 hover:bg-bone-50/8 active:scale-[0.98]"
@@ -307,14 +286,6 @@ function Arrow({ className }: { className?: string }) {
       strokeWidth="1.6"
     >
       <path d="M1 8h17M12 2l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function WhatsAppIcon({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="currentColor">
-      <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.3-1.38a9.86 9.86 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.44 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm0 1.82c2.16 0 4.19.84 5.72 2.37a8.03 8.03 0 0 1 2.37 5.72c0 4.46-3.63 8.08-8.09 8.08a8.05 8.05 0 0 1-4.11-1.13l-.3-.17-3.05.8.81-2.98-.19-.31a8.02 8.02 0 0 1-1.23-4.29c0-4.46 3.63-8.09 8.09-8.09zm-2.4 4.23c-.16 0-.42.06-.64.3-.22.24-.85.83-.85 2.02s.87 2.34.99 2.5c.12.16 1.7 2.6 4.12 3.64.58.25 1.03.4 1.38.51.58.19 1.11.16 1.53.1.47-.07 1.43-.59 1.63-1.15.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28-.24-.12-1.43-.71-1.65-.79-.22-.08-.38-.12-.54.12-.16.24-.62.79-.76.95-.14.16-.28.18-.52.06-.24-.12-1.02-.38-1.94-1.2-.72-.64-1.2-1.43-1.34-1.67-.14-.24-.02-.37.1-.49.11-.11.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.53-1.32-.75-1.8-.19-.44-.38-.38-.53-.39l-.45-.01z" />
     </svg>
   );
 }

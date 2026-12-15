@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { QuestionRow } from "./question-row";
 import { SectionRail } from "./section-rail";
 import { useBareShellBar, useShellExit } from "./dashboard/shell";
+import { RespondentLoginForm } from "./respondent-login-form";
 import { StakeholdersSection } from "./stakeholders-section";
 import { ResultPanel } from "./result-panel";
 import { useAssessment, type Profile } from "./use-assessment";
@@ -56,6 +57,9 @@ export function AssessmentFlow({
   const a = useAssessment(audience, storageKey, resumeWith, prefill, locked);
 
   const [submitting, setSubmitting] = useState(false);
+  // Someone who arrived signed in is already known. Anyone else logs in with a code when they ask for their score.
+  const [signedIn, setSignedIn] = useState(Boolean(lockContact));
+  const [loginStep, setLoginStep] = useState<"off" | "saving" | "on">("off");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReturnType<typeof scoreAssessment> | null>(null);
   // Inside the app frame, the top bar gives its height to the questions while they are being answered.
@@ -187,13 +191,51 @@ export function AssessmentFlow({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [a, audience, reference]);
 
+  /**
+   * Scoring is the point where an anonymous visitor becomes someone with an
+   * account. Everything is saved on the server first, so logging in only
+   * attaches it to them; nothing they typed can be lost on the way.
+   */
+  const begin = useCallback(async () => {
+    if (audience !== "client" || signedIn) {
+      void submit();
+      return;
+    }
+    setLoginStep("saving");
+    setError(null);
+    try {
+      const session = a.session ?? (await a.ensureSession());
+      if (!session) throw new Error("no session");
+      const res = await fetch("/api/rmi/assessment", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id: session.id,
+          token: session.token,
+          profile: a.profile,
+          answers: a.answers,
+        }),
+      });
+      if (!res.ok) throw new Error("save failed");
+    } catch {
+      // Still on this device, and the next try saves it again.
+      setError(
+        "We could not save your answers to the server just now. They are still on this device. Check your connection and try again.",
+      );
+      setLoginStep("off");
+      return;
+    }
+    setLoginStep("on");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [a, audience, signedIn, submit]);
+
   function attemptSubmit() {
     if (unanswered.length > 0) {
       setConfirmingGaps(true);
       setFlagOpen(true);
       return;
     }
-    void submit();
+    void begin();
   }
 
   if (!a.hydrated || a.resuming) {
@@ -229,7 +271,38 @@ export function AssessmentFlow({
         session={a.session}
         error={error}
         onRetry={submit}
+        signedIn={signedIn}
       />
+    );
+  }
+
+  if (loginStep === "on") {
+    return (
+      <div className="mx-auto w-full max-w-xl py-10 sm:py-16">
+        <p className="eyebrow text-forest-900/45">One step left</p>
+        <h1 className="display mt-4 text-[clamp(1.8rem,4vw,2.6rem)]">Log in to see your score</h1>
+        <p className="mt-4 text-[1.0625rem] leading-relaxed text-forest-900/65">
+          Your answers are saved. Logging in does not lose any of them. It puts this assessment in
+          your account, so you can return to it, follow your stakeholders and open your report
+          later. We send a six digit code to the email you gave, no password needed.
+        </p>
+        <RespondentLoginForm
+          initial={a.profile.email.trim()}
+          fixed
+          onSignedIn={() => {
+            setSignedIn(true);
+            setLoginStep("off");
+            void submit();
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => setLoginStep("off")}
+          className="mt-6 text-[0.875rem] text-forest-900/60 underline underline-offset-4 hover:text-forest-900"
+        >
+          Back to my answers
+        </button>
+      </div>
     );
   }
 
@@ -531,10 +604,10 @@ export function AssessmentFlow({
                     <Button
                       variant="primary"
                       size="md"
-                      onClick={() => void submit()}
-                      disabled={submitting || !profileComplete}
+                      onClick={() => void begin()}
+                      disabled={submitting || loginStep === "saving" || !profileComplete}
                     >
-                      {submitting ? "Submitting..." : "Submit anyway"}
+                      {submitting || loginStep === "saving" ? "Saving..." : "Submit anyway"}
                     </Button>
                     <Button
                       variant="ghost"
@@ -555,9 +628,9 @@ export function AssessmentFlow({
                     size="lg"
                     arrow
                     onClick={attemptSubmit}
-                    disabled={submitting || !profileComplete}
+                    disabled={submitting || loginStep === "saving" || !profileComplete}
                   >
-                    {submitting ? "Submitting..." : "Submit and see my score"}
+                    {submitting || loginStep === "saving" ? "Saving..." : "Submit and see my score"}
                   </Button>
                   {unanswered.length > 0 && (
                     <Button variant="ghost" size="lg" onClick={jumpToFirstOpen}>
@@ -565,6 +638,13 @@ export function AssessmentFlow({
                     </Button>
                   )}
                 </div>
+              )}
+
+              {audience === "client" && !signedIn && (
+                <p className="mt-5 max-w-[54ch] text-[0.8125rem] leading-relaxed text-forest-900/55">
+                  Next you log in with a short code sent to your email, so your score and answers
+                  are kept in your account. Logging in does not lose anything you have entered.
+                </p>
               )}
             </section>
           </div>

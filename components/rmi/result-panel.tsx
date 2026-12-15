@@ -15,6 +15,7 @@ export function ResultPanel({
   session,
   error,
   onRetry,
+  signedIn = false,
 }: {
   result: ScoreResult;
   profile: Profile;
@@ -22,6 +23,8 @@ export function ResultPanel({
   session: Session | null;
   error: string | null;
   onRetry: () => void;
+  /** They logged in on the way here, so their answers are already in their account. */
+  signedIn?: boolean;
 }) {
   if (!result) return null;
 
@@ -49,6 +52,17 @@ export function ResultPanel({
             stakeholders answer their survey, and our team reviews the evidence behind
             each answer before the final report is issued.
           </p>
+
+          {signedIn && !error && (
+            <p className="mt-6 max-w-[54ch] rounded-2xl border border-lime-500/40 bg-lime-500/10 p-4 text-[0.875rem] leading-relaxed text-forest-900/75">
+              You are logged in and this assessment is saved to your account, so you can come back
+              to it, follow your stakeholders and open your report from{" "}
+              <Link href="/rmi/account" className="underline underline-offset-4">
+                your account
+              </Link>
+              .
+            </p>
+          )}
 
           {error && (
             <div className="mt-8 rounded-2xl border border-clay-400/30 bg-clay-400/8 p-4">
@@ -174,7 +188,7 @@ export function ResultPanel({
               Share it with the other parties
             </h2>
             <div className="mt-6">
-              <ShareStep session={session} loginEmail={profile.email} />
+              <ShareStep session={session} loginEmail={signedIn ? undefined : profile.email} />
             </div>
           </div>
 

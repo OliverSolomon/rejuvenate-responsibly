@@ -4,6 +4,7 @@ import "./globals.css";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteChrome } from "@/components/site/site-chrome";
+import { WhatsAppButton } from "@/components/site/whatsapp-button";
 import { AdminBanner } from "@/components/site/admin-banner";
 import { site } from "@/lib/site";
 import { baseUrl } from "@/lib/seo";
@@ -108,13 +109,16 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <SiteChrome>
-          <SiteHeader whatsapp={contact.whatsapp} />
+          <SiteHeader />
         </SiteChrome>
         <main id="main" className="flex-1">
           {children}
         </main>
         <SiteChrome>
           <SiteFooter />
+        </SiteChrome>
+        <SiteChrome>
+          <WhatsAppButton href={contact.whatsapp} />
         </SiteChrome>
         <AdminBanner />
       </body>

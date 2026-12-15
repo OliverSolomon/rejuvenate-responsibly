@@ -20,7 +20,17 @@ const FIELD =
  * enter the six digit code. While codes are not delivered (test mode) the code
  * is shown here and can be applied with one tap.
  */
-export function RespondentLoginForm({ initial = "" }: { initial?: string }) {
+export function RespondentLoginForm({
+  initial = "",
+  fixed = false,
+  onSignedIn,
+}: {
+  initial?: string;
+  /** The contact is shown but cannot be changed, for when it is the one an assessment belongs to. */
+  fixed?: boolean;
+  /** Called once signed in, instead of going to the account page, so the page the person is on is kept. */
+  onSignedIn?: () => void;
+}) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState(initial);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -66,6 +76,10 @@ export function RespondentLoginForm({ initial = "" }: { initial?: string }) {
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; next?: string };
       if (!res.ok) throw new Error(data.error ?? "That code was not accepted.");
+      if (onSignedIn) {
+        onSignedIn();
+        return;
+      }
       router.push(data.next ?? "/rmi/account");
       router.refresh();
     } catch (err) {
@@ -86,16 +100,19 @@ export function RespondentLoginForm({ initial = "" }: { initial?: string }) {
           <input
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
+            readOnly={fixed}
             autoComplete="username"
             inputMode="email"
             placeholder="you@company.com or 0712 345 678"
-            className={FIELD}
+            className={`${FIELD} ${fixed ? "bg-forest-900/[0.04] text-forest-900/70" : ""}`}
             required
           />
-          <span className="text-[0.75rem] text-forest-900/45">
-            Use the one you started your assessment with. New here? Use either and you can start
-            an assessment once you are in.
-          </span>
+          {!fixed && (
+            <span className="text-[0.75rem] text-forest-900/45">
+              Use the one you started your assessment with. New here? Use either and you can start
+              an assessment once you are in.
+            </span>
+          )}
         </label>
 
         {error && <Problem>{error}</Problem>}
@@ -163,17 +180,19 @@ export function RespondentLoginForm({ initial = "" }: { initial?: string }) {
         <Button type="submit" size="lg" arrow disabled={code.length !== 6 || busy === "verify"}>
           {busy === "verify" ? "Signing in..." : "Log in"}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          onClick={() => {
-            setAsked(null);
-            setError(null);
-          }}
-        >
-          Use a different contact
-        </Button>
+        {!fixed && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            onClick={() => {
+              setAsked(null);
+              setError(null);
+            }}
+          >
+            Use a different contact
+          </Button>
+        )}
       </div>
     </form>
   );
