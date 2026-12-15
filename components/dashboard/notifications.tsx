@@ -110,7 +110,7 @@ export function Notifications({
           )}
 
           <Link
-            href="/dashboard"
+            href="/admin"
             onClick={() => setOpen(false)}
             className="mt-1 block rounded-xl px-3 py-2 text-[0.8125rem] font-medium text-forest-900 underline-offset-4 hover:underline"
           >

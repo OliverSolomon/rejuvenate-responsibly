@@ -74,7 +74,7 @@ export function SetPasswordForm({
           You can sign in with your email address and this password from now on.
         </p>
         <div className="mt-6">
-          <Button variant="primary" size="md" arrow onClick={() => router.push("/dashboard")}>
+          <Button variant="primary" size="md" arrow onClick={() => router.push("/admin")}>
             Open the dashboard
           </Button>
         </div>

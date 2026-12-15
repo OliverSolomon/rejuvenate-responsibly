@@ -7,7 +7,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 /**
  * Keeps the Supabase session cookie fresh and turns away anyone without one.
  *
- * Only /dashboard is gated. The rest of the site, including the assessment
+ * Only /admin is gated. The rest of the site, including the assessment
  * itself, is deliberately open: clients reach their assessment through an
  * emailed link, not an account.
  */
@@ -17,7 +17,7 @@ export async function updateSession(request: NextRequest) {
   const url = SUPABASE_URL;
   const key = SUPABASE_KEY;
   const path = request.nextUrl.pathname;
-  const guarded = path === "/dashboard" || path.startsWith("/dashboard/");
+  const guarded = path === "/admin" || path.startsWith("/admin/");
 
   if (authMode() === "neon") {
     // The proxy only turns away people with no session cookie at all, which is

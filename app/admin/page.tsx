@@ -20,7 +20,7 @@ export const metadata: Metadata = pageMeta({
   title: "Analytics",
   description:
     "Analytics across every organisation assessed with Rate My Impact.",
-  path: "/dashboard",
+  path: "/admin",
   private: true,
 });
 
@@ -78,7 +78,7 @@ export default async function AnalyticsPage() {
               >
                 <span className="flex items-center gap-2">
                   <Link
-                    href={`/dashboard/responses/${p.id}`}
+                    href={`/admin/responses/${p.id}`}
                     className="font-medium text-forest-900 underline-offset-4 hover:underline"
                   >
                     {p.organisation}

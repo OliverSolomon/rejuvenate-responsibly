@@ -32,7 +32,7 @@ export function SignInForm({
   const [busy, setBusy] = useState<null | "password">(null);
   const [error, setError] = useState<string | null>(reason ? (REASONS[reason] ?? null) : null);
 
-  const destination = next && next.startsWith("/") ? next : "/dashboard";
+  const destination = next && next.startsWith("/") ? next : "/admin";
   const ready = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && password.length >= 6;
 
   async function withPassword(e: React.FormEvent) {

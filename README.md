@@ -152,7 +152,7 @@ letterhead with the Issued by seal and prints to PDF from the browser.
 
 ## The dashboard
 
-`/dashboard` is where the firm reads what has come in. It is not linked from
+`/admin` is where the firm reads what has come in. It is not linked from
 anywhere on the site and `robots.txt` disallows it, but the only thing actually
 keeping people out is the sign-in, so treat the URL as public.
 
@@ -166,14 +166,14 @@ all, the dashboard shuts rather than falling open.
 
 Three views:
 
-- **Analytics**, at `/dashboard`. Totals across every organisation, then mean
+- **Analytics**, at `/admin`. Totals across every organisation, then mean
   pillar scores, the spread of tiers, assessments started by month and the
   topics answered no most often. Every chart carries a "Show the numbers" table,
   so nothing on the page is readable by colour alone.
-- **Responses**, at `/dashboard/responses`. One row per organisation, newest
+- **Responses**, at `/admin/responses`. One row per organisation, newest
   first, with its status, payment, score, how many invited stakeholders have
   answered, and whether a report exists.
-- **An organisation**, at `/dashboard/responses/<code>`. The parties it invited
+- **An organisation**, at `/admin/responses/<code>`. The parties it invited
   and who has answered, pillar scores, the client's own view against the
   stakeholder average, where the scoring weight sits, and the report.
 
@@ -333,7 +333,7 @@ are never used, and "Team invitations" in the email settings governs it.
 **Set the password yourself.** An owner types one in and tells the person what
 it is. Nothing is emailed, deliberately: an emailed password is a password in
 two places. This is also the way in when email is switched off entirely. The
-person can change it afterwards from `/dashboard/set-password`, and that change
+person can change it afterwards from `/admin/set-password`, and that change
 goes straight from their browser to Supabase, so no route of ours ever sees a
 password being set by its owner.
 
@@ -391,7 +391,7 @@ logo.
 
 ### The template
 
-`/dashboard/settings/report-template` is the editor. It opens with the draft, or
+`/admin/settings/report-template` is the editor. It opens with the draft, or
 what is published, or a built-in starter, and an existing letterhead can be
 opened from a Word, OpenDocument, RTF, HTML, Markdown or text file. A PDF cannot
 be opened for editing, which the page says: convert it first, or rebuild it and
@@ -641,7 +641,7 @@ the container, would be sturdier still.
    captions disappear on their own (remove the `swap` prop on `<Media>`).
 5. **The dashboard.** Run the migration in a Supabase project, put the project
    URL and publishable key in the environment, and insert your own row into
-   `rmi_admins`. Nobody can reach `/dashboard` until that row exists, and the
+   `rmi_admins`. Nobody can reach `/admin` until that row exists, and the
    first row is an owner, who adds everyone else from Settings > Team.
 6. **Report generation.** Set `OPENROUTER_API_KEY` (environment or dashboard
    Settings). Model slugs drift, so check the two defaults still resolve on

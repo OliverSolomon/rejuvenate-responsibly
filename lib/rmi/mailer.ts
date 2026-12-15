@@ -7,7 +7,7 @@
  * MAILTRAP_INBOX_ID at an inbox to use the first, leave it unset for the
  * second.
  *
- * Real delivery only happens from a production deploy (see mailRoute). Anywhere
+ * Real delivery only happens when running on Vercel (see mailRoute). Anywhere
  * else it is blocked, which looks the same as having no token.
  *
  * With no token at all, messages are logged and `queued` comes back false, and
@@ -48,9 +48,10 @@ export function mailConfigured(): boolean {
  *
  *  - sandbox: MAILTRAP_INBOX_ID is set, so everything lands in a test inbox and
  *    nobody is emailed. Always allowed.
- *  - live: only a production deploy. `next dev`, tests and Vercel previews never
- *    deliver for real, whatever the dashboard switch or the token say, because a
- *    dev server can share its database (and so its settings) with production.
+ *  - live: only when running on Vercel (any deployment there, previews included).
+ *    A local `next dev` or local production build never delivers for real,
+ *    whatever the dashboard switch or the token say, because a dev server can
+ *    share its database (and so its settings) with production.
  *  - RMI_EMAIL_LIVE=true or false overrides that either way.
  */
 export type MailRoute = "sandbox" | "live" | "blocked";
@@ -60,10 +61,9 @@ export function mailRoute(): MailRoute {
   const flag = process.env.RMI_EMAIL_LIVE?.trim().toLowerCase();
   if (flag === "true") return "live";
   if (flag === "false") return "blocked";
-  const production =
-    process.env.NODE_ENV === "production" &&
-    (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
-  return production ? "live" : "blocked";
+  // VERCEL is set on every Vercel deployment (production and preview) and never
+  // on a developer machine, including `next build && next start` locally.
+  return process.env.VERCEL ? "live" : "blocked";
 }
 
 function endpoint(): string {
@@ -93,7 +93,7 @@ export async function send(mail: Mail): Promise<Delivery> {
   const token = process.env.MAILTRAP_TOKEN;
 
   if (token && mailRoute() === "blocked") {
-    console.info("[rmi:mail] live email is blocked outside production, message not sent", {
+    console.info("[rmi:mail] live email is blocked outside Vercel, message not sent", {
       kind: mail.kind,
       subject: mail.subject,
     });

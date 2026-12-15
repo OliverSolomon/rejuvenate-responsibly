@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const LIMIT = 400_000;
 
 /**
- * Save an admin's edit of a report. The proxy keeps strangers off /dashboard, but
+ * Save an admin's edit of a report. The proxy keeps strangers off /admin, but
  * an API route is reachable on its own, so this checks the admin list again.
  */
 export async function PUT(

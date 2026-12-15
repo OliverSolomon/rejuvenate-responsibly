@@ -14,7 +14,7 @@ import { siteUrl } from "./urls";
 
 /** The link that signs someone in once so they can choose a password. */
 export function invitationLink(invitation: Invitation, firstTime: boolean): string {
-  const next = `/dashboard/set-password${firstTime ? "?first=1" : ""}`;
+  const next = `/admin/set-password${firstTime ? "?first=1" : ""}`;
   const url = new URL(`${siteUrl()}/auth/confirm`);
   url.searchParams.set("token_hash", invitation.tokenHash);
   url.searchParams.set("type", invitation.type);

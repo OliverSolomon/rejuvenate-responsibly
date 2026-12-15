@@ -31,7 +31,7 @@ export async function CompaniesCard() {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="display text-[1.25rem]">Companies</h2>
         <Link
-          href="/dashboard/settings#companies"
+          href="/admin/settings#companies"
           className="text-[0.8125rem] text-forest-900/60 underline-offset-4 hover:text-forest-900 hover:underline"
         >
           Manage companies

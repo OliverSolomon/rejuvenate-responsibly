@@ -679,7 +679,7 @@ Each stakeholder invitation is sent **once** and is not retried. The platform re
 
 ## 12. The admin dashboard
 
-The dashboard is for the firm's own people, at the address `/dashboard` on the website. What each person sees depends on their role (Section 3.2) and on two switches that belong to them: Demo or Live, and which companies they are looking at.
+The dashboard is for the firm's own people, at the address `/admin` on the website. What each person sees depends on their role (Section 3.2) and on two switches that belong to them: Demo or Live, and which companies they are looking at.
 
 ### 12.1 Signing in
 

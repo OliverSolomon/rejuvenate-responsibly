@@ -12,7 +12,7 @@ import { getDashboardUser } from "@/utils/supabase/server";
 export const metadata: Metadata = pageMeta({
   title: "Report preview",
   description: "The report as the client will receive it.",
-  path: "/dashboard/responses",
+  path: "/admin/responses",
   private: true,
 });
 
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ReportPreviewPage({
   params,
-}: PageProps<"/dashboard/responses/[id]/preview">) {
+}: PageProps<"/admin/responses/[id]/preview">) {
   const { id } = await params;
   const [assessment, user] = await Promise.all([
     ownedAssessment(normaliseCode(id)),
@@ -33,7 +33,7 @@ export default async function ReportPreviewPage({
     return (
       <div>
         <Link
-          href={`/dashboard/responses/${assessment.id}`}
+          href={`/admin/responses/${assessment.id}`}
           className="text-[0.8125rem] text-forest-900/55 underline-offset-4 hover:underline"
         >
           Back to {assessment.profile.organisation || assessment.id}
@@ -58,7 +58,7 @@ export default async function ReportPreviewPage({
   return (
     <div>
       <Link
-        href={`/dashboard/responses/${assessment.id}`}
+        href={`/admin/responses/${assessment.id}`}
         className="text-[0.8125rem] text-forest-900/55 underline-offset-4 hover:underline"
       >
         Back to {assessment.profile.organisation || assessment.id}

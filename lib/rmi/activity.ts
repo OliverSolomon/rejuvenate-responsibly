@@ -71,7 +71,7 @@ const org = (a: Assessment) => a.profile.organisation || "An organisation";
 
 function eventsFor(a: Assessment, since: number): ActivityEvent[] {
   const out: ActivityEvent[] = [];
-  const href = `/dashboard/responses/${a.id}`;
+  const href = `/admin/responses/${a.id}`;
   const add = (
     kind: string,
     at: string | null | undefined,
@@ -185,7 +185,7 @@ async function setupItems(scope: Scope): Promise<AttentionItem[]> {
           title: `${lead}No report template has been published`,
           detail:
             "Reports are using the built-in letterhead. Design and publish your own, or contact the administrator about using the shared one.",
-          href: canFix ? "/dashboard/settings/report-template" : undefined,
+          href: canFix ? "/admin/settings/report-template" : undefined,
           action: "Open the editor",
         });
         continue;
@@ -200,7 +200,7 @@ async function setupItems(scope: Scope): Promise<AttentionItem[]> {
           state.kind === "openrouter"
             ? "Reports cannot be written until an OpenRouter key is added. Configure it in Settings, or contact the administrator."
             : "Clients cannot pay by card until Pesapal is connected. Configure it in Settings, or contact the administrator.",
-        href: canFix ? "/dashboard/settings" : undefined,
+        href: canFix ? "/admin/settings" : undefined,
         action: "Configure it",
       });
     }
@@ -229,7 +229,7 @@ async function setupItems(scope: Scope): Promise<AttentionItem[]> {
           : scope.isSuper
             ? "The shared OpenRouter account is out of credit, so every company on it is blocked from writing reports."
             : "Reports are paused because the shared OpenRouter credit has run out. Contact the administrator.",
-        href: !ai.shared || scope.isSuper ? "/dashboard/settings" : undefined,
+        href: !ai.shared || scope.isSuper ? "/admin/settings" : undefined,
         action: "Open settings",
       });
     }
@@ -248,7 +248,7 @@ function workItems(assessments: Assessment[], now: number): AttentionItem[] {
       tone: "info",
       title: `${toSend.length} ${toSend.length === 1 ? "report is" : "reports are"} waiting to be reviewed and sent`,
       detail: toSend.slice(0, 3).map(org).join(", ") + (toSend.length > 3 ? " and more" : ""),
-      href: "/dashboard/responses",
+      href: "/admin/responses",
       action: "Open responses",
     });
   }
@@ -261,7 +261,7 @@ function workItems(assessments: Assessment[], now: number): AttentionItem[] {
       tone: "info",
       title: `${unwritten.length} submitted ${unwritten.length === 1 ? "assessment has" : "assessments have"} no report yet`,
       detail: "Usually waiting on stakeholders. You can write the report from what has come in.",
-      href: "/dashboard/responses",
+      href: "/admin/responses",
       action: "Open responses",
     });
   }
@@ -278,7 +278,7 @@ function workItems(assessments: Assessment[], now: number): AttentionItem[] {
       tone: "warn",
       title: `${undelivered} survey ${undelivered === 1 ? "invitation" : "invitations"} did not arrive`,
       detail: "Let the submitter know, so they can send it another way.",
-      href: "/dashboard",
+      href: "/admin",
       action: "See which",
     });
   }
@@ -294,7 +294,7 @@ function workItems(assessments: Assessment[], now: number): AttentionItem[] {
       tone: "info",
       title: `${expiring.length} ${expiring.length === 1 ? "report expires" : "reports expire"} within 30 days`,
       detail: expiring.slice(0, 3).map(org).join(", "),
-      href: "/dashboard/responses",
+      href: "/admin/responses",
       action: "Open responses",
     });
   }

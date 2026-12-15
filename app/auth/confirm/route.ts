@@ -26,11 +26,11 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");
-  const next = url.searchParams.get("next") ?? "/dashboard/set-password";
+  const next = url.searchParams.get("next") ?? "/admin/set-password";
 
   // Only ever redirect inside this site. An open redirect here would be a gift
   // to anyone phishing the team.
-  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
 
   if (!tokenHash || !isType(type)) {
     return NextResponse.redirect(new URL("/signin?error=missing_code", url.origin));

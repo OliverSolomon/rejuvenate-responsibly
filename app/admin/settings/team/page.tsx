@@ -10,7 +10,7 @@ import { listCompanies } from "@/lib/rmi/store";
 export const metadata: Metadata = pageMeta({
   title: "Team",
   description: "Who can open the dashboard.",
-  path: "/dashboard/settings/team",
+  path: "/admin/settings/team",
   private: true,
 });
 
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 export default async function TeamPage() {
   const scope = await currentScope();
-  if (!scope) redirect("/signin?error=denied&next=/dashboard/settings/team");
+  if (!scope) redirect("/signin?error=denied&next=/admin/settings/team");
   const user = scope.user;
 
   const configured = teamConfigured();
@@ -39,7 +39,7 @@ export default async function TeamPage() {
   return (
     <div>
       <Link
-        href="/dashboard/settings"
+        href="/admin/settings"
         className="text-[0.8125rem] text-forest-900/55 underline-offset-4 hover:underline"
       >
         Back to settings
@@ -71,7 +71,7 @@ export default async function TeamPage() {
 
       <p className="mt-6 max-w-[62ch] text-[0.8125rem] leading-relaxed text-forest-900/50">
         Changing your own password is on its own page, at{" "}
-        <Link href="/dashboard/set-password" className="underline-offset-4 hover:underline">
+        <Link href="/admin/set-password" className="underline-offset-4 hover:underline">
           set password
         </Link>
         . An owner can also set someone else&apos;s, which is the way in when email is switched off.

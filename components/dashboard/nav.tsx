@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { href: "/dashboard", label: "Analytics" },
-  { href: "/dashboard/responses", label: "Responses" },
-  { href: "/dashboard/settings", label: "Settings" },
+  { href: "/admin", label: "Analytics" },
+  { href: "/admin/responses", label: "Responses" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 /** The three places the dashboard goes. Account and sign-out are in the user menu. */
@@ -18,7 +18,7 @@ export function DashboardNav() {
     <nav aria-label="Dashboard" className="flex items-center gap-1">
       {links.map((link) => {
         const active =
-          link.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(link.href);
+          link.href === "/admin" ? pathname === "/admin" : pathname.startsWith(link.href);
         return (
           <Link
             key={link.href}

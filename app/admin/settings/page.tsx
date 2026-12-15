@@ -35,7 +35,7 @@ import {
 export const metadata: Metadata = pageMeta({
   title: "Settings",
   description: "Organisation, branding, pricing, report template and email for Rate My Impact.",
-  path: "/dashboard/settings",
+  path: "/admin/settings",
   private: true,
 });
 
@@ -218,7 +218,7 @@ export default async function SettingsPage() {
         <Onward
           title="Team"
           blurb="Who can open the dashboard, and how they get in. Owners add and remove people; admins do everything else."
-          href="/dashboard/settings/team"
+          href="/admin/settings/team"
           action="Manage the team"
         />
       ),

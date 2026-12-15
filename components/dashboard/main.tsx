@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
-const EDITOR = /^\/dashboard\/responses\/[^/]+\/edit\/?$/;
+const EDITOR = /^\/admin\/responses\/[^/]+\/edit\/?$/;
 
 /**
  * The page body under the dashboard's top bar. Pages sit in a centred column,

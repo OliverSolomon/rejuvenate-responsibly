@@ -13,11 +13,11 @@ import { UserMenu } from "@/components/dashboard/user-menu";
 import { LogoMark } from "@/components/ui/logo";
 import { SupabaseRuntimeConfig } from "@/utils/supabase/runtime-config";
 
-export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+export default async function DashboardLayout({ children }: LayoutProps<"/admin">) {
   // The proxy turns away anyone without a session. This is the second gate:
   // a session alone is not enough, the account has to be on the admin list.
   const scope = await currentScope();
-  if (!scope) redirect("/signin?error=denied&next=/dashboard");
+  if (!scope) redirect("/signin?error=denied&next=/admin");
   const user = scope.user;
 
   // A company that has accepted its own colours gets them on every page, and
@@ -41,7 +41,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       {css && <style>{css.replace(":root", "[data-rmi-theme]")}</style>}
       <header className="sticky top-0 z-40 border-b border-forest-900/10 bg-bone-100/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5 sm:px-8">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="Dashboard home">
+          <Link href="/admin" className="flex shrink-0 items-center gap-2.5" aria-label="Dashboard home">
             <LogoMark className="h-8 w-8" />
             <span className="hidden font-display text-[0.8125rem] font-semibold tracking-[0.01em] uppercase sm:block">
               Rate My Impact

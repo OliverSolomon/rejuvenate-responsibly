@@ -9,7 +9,7 @@ import { getDashboardUser } from "@/utils/supabase/server";
 export const metadata: Metadata = pageMeta({
   title: "Set your password",
   description: "Choose the password you will sign in with.",
-  path: "/dashboard/set-password",
+  path: "/admin/set-password",
   private: true,
 });
 
@@ -25,9 +25,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function SetPasswordPage({
   searchParams,
-}: PageProps<"/dashboard/set-password">) {
+}: PageProps<"/admin/set-password">) {
   const user = await getDashboardUser();
-  if (!user) redirect("/signin?error=denied&next=/dashboard/set-password");
+  if (!user) redirect("/signin?error=denied&next=/admin/set-password");
 
   const params = await searchParams;
   const firstTime = params?.first === "1";
@@ -50,7 +50,7 @@ export default async function SetPasswordPage({
 
       {!firstTime && (
         <p className="mt-6 text-[0.8125rem] text-forest-900/50">
-          <Link href="/dashboard" className="underline-offset-4 hover:underline">
+          <Link href="/admin" className="underline-offset-4 hover:underline">
             Back to the dashboard
           </Link>
         </p>

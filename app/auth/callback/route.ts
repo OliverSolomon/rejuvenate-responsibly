@@ -8,11 +8,11 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const next = url.searchParams.get("next") ?? "/dashboard";
+  const next = url.searchParams.get("next") ?? "/admin";
 
   // Only ever redirect inside this site. An open redirect here would be a gift
   // to anyone phishing Carol's team.
-  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
 
   // Google and magic links are Supabase features; with Neon people sign in with
   // a password or an invitation link.

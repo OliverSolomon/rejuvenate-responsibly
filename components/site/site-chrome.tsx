@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 
 /** Routes with their own application frame, where the website chrome stays out. */
-const APP_ROUTES = ["/dashboard", "/rmi/dashboard", "/rmi/account"];
+const APP_ROUTES = ["/admin", "/rmi/dashboard", "/rmi/account"];
 
 /**
  * The public header and footer belong to the website. The team dashboard and

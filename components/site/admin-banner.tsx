@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 const KEY = "rmi:admin-banner-dismissed";
 
 /** Pages where the banner has no job: the dashboard itself and the sign-in round trip. */
-const QUIET = ["/dashboard", "/signin", "/auth"];
+const QUIET = ["/admin", "/signin", "/auth"];
 
 /**
  * A small notice for a signed-in admin who is looking at the public website, so
@@ -57,7 +57,7 @@ export function AdminBanner() {
         website.
       </span>
       <Link
-        href="/dashboard"
+        href="/admin"
         className="rounded-full bg-lime-500 px-3 py-1 font-medium whitespace-nowrap text-forest-950"
       >
         Open dashboard

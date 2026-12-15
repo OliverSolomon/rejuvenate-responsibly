@@ -101,7 +101,7 @@ export function SendReport({
     );
   }
 
-  const href = `/dashboard/responses/${assessmentId}/preview`;
+  const href = `/admin/responses/${assessmentId}/preview`;
 
   return (
     <div className="flex flex-col items-end gap-2">

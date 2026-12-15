@@ -19,7 +19,7 @@ export const metadata: Metadata = pageMeta({
   title: "Responses",
   description:
     "Every organisation's assessment responses, by status.",
-  path: "/dashboard/responses",
+  path: "/admin/responses",
   private: true,
 });
 
@@ -103,7 +103,7 @@ export default async function ResponsesPage() {
                   >
                     <td className="px-4 py-3.5">
                       <Link
-                        href={`/dashboard/responses/${r.id}`}
+                        href={`/admin/responses/${r.id}`}
                         className="font-medium text-forest-900 underline-offset-4 hover:underline"
                       >
                         {r.organisation}
@@ -169,7 +169,7 @@ export default async function ResponsesPage() {
             {sorted.map((r) => (
               <Card key={r.id} className="p-5">
                 <Link
-                  href={`/dashboard/responses/${r.id}`}
+                  href={`/admin/responses/${r.id}`}
                   className="display text-[1.0625rem] underline-offset-4 hover:underline"
                 >
                   {r.organisation}

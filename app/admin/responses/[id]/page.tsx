@@ -34,13 +34,13 @@ export const metadata: Metadata = pageMeta({
   title: "Organisation",
   description:
     "Invited parties, answers, pillar scores and report for one organisation.",
-  path: "/dashboard/responses",
+  path: "/admin/responses",
   private: true,
 });
 
 export const dynamic = "force-dynamic";
 
-export default async function OrganisationPage({ params }: PageProps<"/dashboard/responses/[id]">) {
+export default async function OrganisationPage({ params }: PageProps<"/admin/responses/[id]">) {
   const { id } = await params;
   const detail = await organisationDetail(id);
   if (!detail) notFound();
@@ -75,7 +75,7 @@ export default async function OrganisationPage({ params }: PageProps<"/dashboard
   return (
     <div>
       <Link
-        href="/dashboard/responses"
+        href="/admin/responses"
         className="text-[0.8125rem] text-forest-900/55 underline-offset-4 hover:underline"
       >
         Back to responses
@@ -319,7 +319,7 @@ export default async function OrganisationPage({ params }: PageProps<"/dashboard
           <div className="flex flex-wrap items-start gap-3">
             {report && (
               <Link
-                href={`/dashboard/responses/${row.id}/edit`}
+                href={`/admin/responses/${row.id}/edit`}
                 className="rounded-full border border-forest-900/20 px-4 py-2 text-[0.8125rem] font-medium text-forest-900 transition hover:border-forest-900/50"
               >
                 Edit report

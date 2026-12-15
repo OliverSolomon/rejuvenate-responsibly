@@ -6,7 +6,7 @@ import { pageMeta } from "@/lib/seo";
 export const metadata: Metadata = pageMeta({
   title: "Report template",
   description: "The letterhead and footer every report is wrapped in.",
-  path: "/dashboard/settings/report-template",
+  path: "/admin/settings/report-template",
   private: true,
 });
 
@@ -20,7 +20,7 @@ export default function ReportTemplatePage() {
   return (
     <div>
       <Link
-        href="/dashboard/settings#template"
+        href="/admin/settings#template"
         className="text-[0.8125rem] text-forest-900/55 underline-offset-4 hover:underline"
       >
         Back to settings

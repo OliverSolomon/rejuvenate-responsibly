@@ -10,7 +10,7 @@ export const metadata: Metadata = pageMeta({
   title: "Edit report",
   description:
     "Edit the report before it is sent.",
-  path: "/dashboard/responses",
+  path: "/admin/responses",
   private: true,
 });
 
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function EditReportPage({
   params,
-}: PageProps<"/dashboard/responses/[id]/edit">) {
+}: PageProps<"/admin/responses/[id]/edit">) {
   const { id } = await params;
   const [assessment, user] = await Promise.all([ownedAssessment(normaliseCode(id)), getDashboardUser()]);
   if (!assessment?.report || !user) notFound();

@@ -201,7 +201,7 @@ export function BrandPanel({
           </p>
         </div>
         <Link
-          href="/dashboard/settings/report-template"
+          href="/admin/settings/report-template"
           className="rounded-full bg-forest-900 px-5 py-2.5 text-[0.8125rem] font-medium text-bone-50 transition hover:bg-forest-700"
         >
           {templateState.hasDraft ? "Continue the draft" : "Edit the template"}

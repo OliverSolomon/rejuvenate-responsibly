@@ -123,7 +123,7 @@ function parse(body: unknown): { update: SettingsUpdate } | { error: string } {
 }
 
 /**
- * Save settings. The proxy keeps strangers off /dashboard, but an API route is
+ * Save settings. The proxy keeps strangers off /admin, but an API route is
  * reachable on its own, so this checks the admin list again.
  */
 export async function PUT(request: Request) {
