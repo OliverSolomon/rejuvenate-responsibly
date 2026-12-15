@@ -149,8 +149,8 @@ export async function createAssessment(
     const id = shortCode();
     try {
       await query(
-        `insert into rmi_assessments (id, company_id, token, organisation, contact_name, email, role, sector)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        `insert into rmi_assessments (id, company_id, token, organisation, contact_name, email, role, sector, phone)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           id,
           companyId,
@@ -160,6 +160,7 @@ export async function createAssessment(
           profile.email,
           profile.role,
           profile.sector,
+          profile.phone ?? "",
         ],
       );
       const created = await getAssessment(id);
@@ -190,6 +191,7 @@ export async function updateAssessment(
     row.email = patch.profile.email;
     row.role = patch.profile.role;
     row.sector = patch.profile.sector;
+    row.phone = patch.profile.phone ?? "";
   }
   if (patch.answers) row.answers = patch.answers;
   if (patch.score !== undefined) row.score = patch.score;

@@ -22,7 +22,7 @@ const WordcraftEditor = dynamic(
 type Stage =
   | { kind: "idle" }
   | { kind: "working"; step: string }
-  | { kind: "sent"; to: string; attached: boolean }
+  | { kind: "sent"; to: string; attached: boolean; emailed: boolean }
   | { kind: "error"; message: string };
 
 /**
@@ -111,7 +111,7 @@ export function ReportPreview({
         throw new Error(data?.error ?? "The PDF could not be stored.");
       }
 
-      setStage({ kind: "working", step: "Sending the email" });
+      setStage({ kind: "working", step: "Releasing the report" });
       const res = await fetch(`/api/dashboard/report/${assessmentId}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -120,7 +120,12 @@ export function ReportPreview({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error ?? "The report could not be sent.");
 
-      setStage({ kind: "sent", to: data.to ?? submitterEmail, attached: Boolean(data.attached) });
+      setStage({
+        kind: "sent",
+        to: data.to ?? submitterEmail,
+        attached: Boolean(data.attached),
+        emailed: data.emailed !== false,
+      });
       router.refresh();
     } catch (err) {
       setStage({
@@ -144,12 +149,12 @@ export function ReportPreview({
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
             <p className="display text-[1.0625rem]">
-              {sentAt ? "This report has already been sent" : "Ready to send"}
+              {sentAt ? "This report has been released" : "Awaiting your authorisation"}
             </p>
             <p className="mt-1.5 max-w-[60ch] text-[0.875rem] leading-relaxed text-forest-900/60">
               {sentAt
-                ? "Sending again replaces the stored document with what is on screen and emails it afresh."
-                : "This is the document itself, not a likeness of it. Sending stores this PDF and attaches it to the email, alongside the link."}
+                ? "The client can read and download it from their dashboard. Releasing again replaces the stored document with what is on screen and emails it afresh."
+                : "The client cannot see this report until you release it. Releasing stamps and stores this PDF, opens the report in the client's dashboard and emails them the link."}
             </p>
             <p className="mt-2 text-[0.8125rem] text-forest-900/50">
               Going to {submitterEmail}
@@ -164,7 +169,7 @@ export function ReportPreview({
               Download a copy
             </Button>
             <Button size="sm" onClick={sendIt} disabled={busy}>
-              {busy ? stage.step : sentAt ? "Send again" : "Send to client"}
+              {busy ? stage.step : sentAt ? "Release again" : "Authorise and release"}
             </Button>
           </div>
         </div>
@@ -204,8 +209,12 @@ export function ReportPreview({
         )}
         {stage.kind === "sent" && (
           <p className="mt-4 text-[0.875rem] text-forest-700" role="status">
-            Sent to {stage.to}
-            {stage.attached ? " with the PDF attached." : ", though the PDF did not attach."}
+            {stage.emailed ? `Released and emailed to ${stage.to}` : "Released to the client's dashboard. No email went out because email is not configured"}
+            {stage.emailed
+              ? stage.attached
+                ? " with the PDF attached."
+                : ", though the PDF did not attach."
+              : "."}
           </p>
         )}
       </div>

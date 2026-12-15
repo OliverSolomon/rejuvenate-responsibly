@@ -19,8 +19,8 @@ export const metadata: Metadata = pageMeta({
 const steps = [
   {
     n: "01",
-    title: "Pay and get your reference",
-    body: "Choose a tier, pay, and we open your assessment. Your reference and a link back into it land in your inbox before you have finished reading this.",
+    title: "Start and get your reference",
+    body: "Start straight away, no payment first. Add your organisation and your email, and your reference and a link back into the assessment land in your inbox.",
   },
   {
     n: "02",
@@ -29,13 +29,13 @@ const steps = [
   },
   {
     n: "03",
-    title: "Share it with the other parties",
-    body: "Add up to five people who see you from the outside. Each gets a shorter 40 question survey about the same practices.",
+    title: "Share it, then log in to follow it",
+    body: "Add up to five people who see you from the outside. Each gets a shorter 40 question survey about the same practices. Log in to see who has answered, and your ratings and responses.",
   },
   {
     n: "04",
-    title: "Receive your report",
-    body: "When the last stakeholder answers, both views are written up on letterhead with the Issued by seal and emailed to you. No chasing, no button to press.",
+    title: "Choose a plan, receive your report",
+    body: "Pick a plan when you want the report. Once it is settled and the last stakeholder has answered, both views are written up on letterhead with the Issued by seal and emailed to you.",
   },
 ];
 
@@ -56,11 +56,11 @@ export default function RmiPage() {
                 questions to the people who watch you from the outside.
               </p>
               <div className="flex flex-wrap gap-3">
-                <ButtonLink href="#start" variant="lime" size="lg">
-                  See pricing
+                <ButtonLink href="/rmi/assessment" variant="lime" size="lg">
+                  Start the assessment
                 </ButtonLink>
-                <ButtonLink href="/rmi/assessment" variant="dark" size="lg">
-                  Preview the assessment
+                <ButtonLink href="#start" variant="dark" size="lg" arrow={false}>
+                  See pricing
                 </ButtonLink>
               </div>
               <dl className="mt-4 grid w-full grid-cols-3 gap-6 border-t border-bone-50/12 pt-8">
@@ -170,13 +170,13 @@ export default function RmiPage() {
       <Section tone="bone" id="start" className="scroll-mt-24 py-24 sm:py-32">
         <Container size="wide">
           <div className="flex flex-col items-center gap-6 text-center">
-            <Eyebrow>Get started</Eyebrow>
+            <Eyebrow>Plans</Eyebrow>
             <h2 className="display max-w-[16ch] text-[clamp(2rem,4.6vw,3.4rem)]">
               Choose how far you want to go
             </h2>
             <p className="max-w-[52ch] text-[1.0625rem] leading-relaxed text-forest-900/65">
-              Pay by card or mobile money. Your reference is emailed to you as soon as the
-              assessment opens, so you can always get back to it.
+              Starting the assessment is free. You choose and pay for a plan when you want your
+              report, by card or mobile money. Already know which one you want? Pick it here.
             </p>
           </div>
           <PricingCards />

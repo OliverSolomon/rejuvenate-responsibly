@@ -4,13 +4,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QuestionRow } from "./question-row";
 import { SectionRail } from "./section-rail";
+import { useBareShellBar, useShellExit } from "./dashboard/shell";
+import { StakeholdersSection } from "./stakeholders-section";
 import { ResultPanel } from "./result-panel";
-import { useAssessment } from "./use-assessment";
+import { useAssessment, type Profile } from "./use-assessment";
 import { ReferenceCard } from "./reference-card";
 import { LogoField } from "./logo-field";
 import { Button } from "@/components/ui/button";
 import { SECTIONS, SECTION_ORDER, type SectionId } from "@/lib/rmi/questions";
 import { scoreAssessment } from "@/lib/rmi/scoring";
+import { ROADMAP, roadmapFor } from "@/lib/rmi/roadmap";
+import {
+  CONSOLIDATION_OPTIONS,
+  FOOTPRINT_OPTIONS,
+  MATERIALITY_OPTIONS,
+  SASB_OPTIONS,
+} from "@/lib/rmi/workspace";
 
 const SECTORS = [
   "Financial services",
@@ -30,21 +39,42 @@ export function AssessmentFlow({
   audience = "client",
   reference,
   resumeWith,
+  prefill,
+  lockContact,
 }: {
   audience?: "client" | "stakeholder";
   reference?: string;
   resumeWith?: { id: string; token: string };
+  prefill?: Partial<Profile>;
+  /** The contact that signed them in. It ties the assessment to their account, so it is not editable here. */
+  lockContact?: "email" | "phone";
 }) {
   const router = useRouter();
   const storageKey = `rmi:${audience}:${reference ?? "default"}`;
-  const a = useAssessment(audience, storageKey, resumeWith);
+  // An assessment opened from its own link keeps whatever contact it was started with.
+  const locked = resumeWith ? undefined : lockContact;
+  const a = useAssessment(audience, storageKey, resumeWith, prefill, locked);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReturnType<typeof scoreAssessment> | null>(null);
+  // Inside the app frame, the top bar gives its height to the questions while they are being answered.
+  useBareShellBar(!result);
+  const exitHref = useShellExit();
   const [confirmingGaps, setConfirmingGaps] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("about-you");
+  // Sections the person has folded away once they were done with them.
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [invitedCount, setInvitedCount] = useState(0);
+  const toggle = useCallback(
+    (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] })),
+    [],
+  );
+  /** Opens a section, for when something sends the person to it. */
+  const reveal = useCallback((id: string) => {
+    setFolded((f) => (f[id] ? { ...f, [id]: false } : f));
+  }, []);
 
   const profileComplete =
     a.profile.organisation.trim().length > 1 &&
@@ -81,7 +111,7 @@ export function AssessmentFlow({
       },
       { rootMargin: "-160px 0px -65% 0px", threshold: 0 },
     );
-    const ids = ["about-you", ...SECTION_ORDER];
+    const ids = ["about-you", "stakeholders", ...SECTION_ORDER];
     ids.forEach((id) => {
       const el = document.getElementById(id);
       if (el) observer.observe(el);
@@ -93,10 +123,16 @@ export function AssessmentFlow({
     const first = unanswered[0];
     if (!first) return;
     setFlagOpen(true);
-    document
-      .getElementById(`q-${first.id}`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [unanswered]);
+    reveal(first.section);
+    // After the section has opened, or there is nothing to scroll to.
+    setTimeout(
+      () =>
+        document
+          .getElementById(`q-${first.id}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      0,
+    );
+  }, [unanswered, reveal]);
 
   const submit = useCallback(async () => {
     setSubmitting(true);
@@ -199,13 +235,15 @@ export function AssessmentFlow({
 
   return (
     <div>
-      {/* Sticky progress, tucked under the site header */}
-      <div className="sticky top-14 z-20 -mx-5 border-b border-forest-900/8 bg-bone-100 px-5 pb-3 pt-4 sm:-mx-8 sm:px-8">
+      {/* Sticky progress for small screens. From lg up it lives in the section rail, so the page keeps its height for the questions. */}
+      <div className="sticky top-14 z-20 -mx-5 border-b lg:hidden border-forest-900/8 bg-bone-100 px-5 pb-3 pt-4 sm:-mx-8 sm:px-8">
         <div className="mx-auto flex max-w-6xl items-baseline justify-between gap-4">
           <p className="truncate text-[0.875rem] font-medium text-forest-900">
             {activeSection === "about-you"
               ? "About you"
-              : (SECTIONS.find((s) => s.id === activeSection)?.title ?? "Assessment")}
+              : activeSection === "stakeholders"
+                ? "Stakeholders"
+                : (SECTIONS.find((s) => s.id === activeSection)?.title ?? "Assessment")}
           </p>
           <p className="shrink-0 text-[0.8125rem] tabular-nums text-forest-900/50">
             {a.answeredCount} of {a.questions.length} answered
@@ -226,6 +264,9 @@ export function AssessmentFlow({
         >
           {[
             { id: "about-you", label: "About you", answered: profileComplete ? 1 : 0, total: 1 },
+            ...(audience === "client"
+              ? [{ id: "stakeholders", label: "Stakeholders", answered: Math.min(1, invitedCount), total: 1 }]
+              : []),
             ...SECTIONS.map((sec) => ({
               id: sec.id,
               label: sec.short,
@@ -236,6 +277,7 @@ export function AssessmentFlow({
             <a
               key={chip.id}
               href={`#${chip.id}`}
+              onClick={() => reveal(chip.id)}
               aria-current={activeSection === chip.id ? "true" : undefined}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.75rem] transition-colors ${
                 activeSection === chip.id
@@ -291,23 +333,33 @@ export function AssessmentFlow({
           <ReferenceCard session={a.session} sync={a.sync} onClear={a.clearAll} />
         )}
 
-        <div className="mt-12 grid gap-12 lg:grid-cols-[15rem_1fr] lg:gap-14">
+        <div className="mt-12 grid gap-12 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-10">
           <aside className="hidden lg:block">
             <SectionRail
               counts={counts}
               active={activeSection}
               profileComplete={profileComplete}
+              answered={a.answeredCount}
+              total={a.questions.length}
+              exitHref={exitHref}
+              stakeholders={audience === "client" ? invitedCount : undefined}
+              onJump={reveal}
             />
           </aside>
 
           <div>
             {/* ---------------------------- about you ---------------------------- */}
-            <section id="about-you" className="scroll-mt-36">
+            <section id="about-you" className="scroll-mt-36 lg:scroll-mt-24">
               <SectionHeading
                 index="00"
                 title="About you"
                 blurb="So we know whose report this is and where to send it."
+                done={profileComplete}
+                collapsed={Boolean(folded["about-you"])}
+                onToggle={() => toggle("about-you")}
+                bodyId="about-you-body"
               />
+              <div id="about-you-body" hidden={Boolean(folded["about-you"])}>
               <div className="mt-7 grid gap-5 rounded-card border border-forest-900/10 bg-bone-50 p-5 sm:grid-cols-2 sm:p-7">
                 <Field
                   label={audience === "client" ? "Organisation" : "Organisation you are rating"}
@@ -330,6 +382,8 @@ export function AssessmentFlow({
                   onChange={(v) => a.setProfile({ ...a.profile, email: v })}
                   autoComplete="email"
                   required
+                  readOnly={locked === "email"}
+                  note={locked === "email" ? "You signed in with this, so it stays." : undefined}
                 />
                 <Field
                   label={audience === "client" ? "Your role" : "Your relationship to them"}
@@ -341,12 +395,24 @@ export function AssessmentFlow({
                       : "Supplier, investor, community partner"
                   }
                 />
+                {audience === "client" && (
+                  <Field
+                    label="Mobile number (optional)"
+                    type="tel"
+                    value={a.profile.phone ?? ""}
+                    onChange={(v) => a.setProfile({ ...a.profile, phone: v })}
+                    autoComplete="tel"
+                    placeholder="0712 345 678"
+                    readOnly={locked === "phone"}
+                    note={locked === "phone" ? "You signed in with this, so it stays." : undefined}
+                  />
+                )}
                 <label className="flex flex-col gap-2 sm:col-span-2">
                   <span className="text-[0.8125rem] font-medium text-forest-900/70">Sector</span>
                   <select
                     value={a.profile.sector}
                     onChange={(e) => a.setProfile({ ...a.profile, sector: e.target.value })}
-                    className="h-12 rounded-xl border border-forest-900/15 bg-bone-100 px-4 text-[0.9375rem] text-forest-900"
+                    className="h-12 w-full min-w-0 rounded-xl border border-forest-900/15 bg-bone-100 px-4 text-[0.9375rem] text-forest-900"
                   >
                     <option value="">Select a sector</option>
                     {SECTORS.map((s) => (
@@ -356,12 +422,38 @@ export function AssessmentFlow({
                     ))}
                   </select>
                 </label>
+                {audience === "client" && <EntityFields profile={a.profile} onChange={a.setProfile} />}
                 {/* Only the organisation being assessed has a logo on the report. */}
                 {audience === "client" && (
                   <LogoField session={a.session} ensureSession={a.ensureSession} />
                 )}
               </div>
+              </div>
             </section>
+
+            {/* --------------------------- stakeholders -------------------------- */}
+            {audience === "client" && (
+              <section id="stakeholders" className="mt-16 scroll-mt-36 lg:scroll-mt-24">
+                <SectionHeading
+                  index="01"
+                  title="Stakeholders"
+                  blurb="Invite the people who deal with you to rate you as well, so the report can set your view beside theirs."
+                  meta={invitedCount > 0 ? `${invitedCount} invited` : "Optional"}
+                  done={invitedCount > 0}
+                  collapsed={Boolean(folded["stakeholders"])}
+                  onToggle={() => toggle("stakeholders")}
+                  bodyId="stakeholders-body"
+                />
+                <div id="stakeholders-body" hidden={Boolean(folded["stakeholders"])}>
+                  <StakeholdersSection
+                    session={a.session}
+                    ensureSession={a.ensureSession}
+                    onCount={setInvitedCount}
+                    loginEmail={exitHref ? undefined : a.profile.email}
+                  />
+                </div>
+              </section>
+            )}
 
             {/* ----------------------------- pillars ----------------------------- */}
             {SECTIONS.map((section, sectionIndex) => {
@@ -371,14 +463,19 @@ export function AssessmentFlow({
                 <section
                   key={section.id}
                   id={section.id}
-                  className="mt-16 scroll-mt-36"
+                  className="mt-16 scroll-mt-36 lg:scroll-mt-24"
                 >
                   <SectionHeading
-                    index={String(sectionIndex + 1).padStart(2, "0")}
+                    index={String(sectionIndex + 1 + (audience === "client" ? 1 : 0)).padStart(2, "0")}
                     title={section.title}
                     blurb={section.blurb}
                     meta={`${c.answered} of ${c.total} answered`}
+                    done={c.answered === c.total}
+                    collapsed={Boolean(folded[section.id])}
+                    onToggle={() => toggle(section.id)}
+                    bodyId={`${section.id}-body`}
                   />
+                  <div id={`${section.id}-body`} hidden={Boolean(folded[section.id])}>
                   <ol className="mt-7 overflow-hidden rounded-card border border-forest-900/10 bg-bone-50">
                     {qs.map((question, i) => (
                       <QuestionRow
@@ -392,6 +489,7 @@ export function AssessmentFlow({
                       />
                     ))}
                   </ol>
+                  </div>
                 </section>
               );
             })}
@@ -481,21 +579,67 @@ function SectionHeading({
   title,
   blurb,
   meta,
+  done,
+  collapsed,
+  onToggle,
+  bodyId,
 }: {
   index: string;
   title: string;
   blurb: string;
   meta?: string;
+  /** Everything in the section is filled in, which is when folding it away makes sense. */
+  done?: boolean;
+  collapsed?: boolean;
+  onToggle?: () => void;
+  /** The id of what the toggle opens and closes. */
+  bodyId?: string;
 }) {
   return (
     <div className="border-t border-forest-900/12 pt-6">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex items-center justify-between gap-4">
         <span className="font-[family-name:var(--font-serif)] text-xl text-forest-900/30">
           {index}
         </span>
-        {meta && (
-          <span className="text-[0.8125rem] tabular-nums text-forest-900/45">{meta}</span>
-        )}
+        <span className="flex items-center gap-3">
+          {meta && (
+            <span className="text-[0.8125rem] tabular-nums text-forest-900/45">{meta}</span>
+          )}
+          {onToggle && (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={!collapsed}
+              aria-controls={bodyId}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] transition-colors motion-reduce:transition-none ${
+                done && !collapsed
+                  ? "bg-lime-500/25 text-forest-900 hover:bg-lime-500/40"
+                  : "text-forest-900/60 hover:bg-forest-900/6"
+              }`}
+            >
+              {done && !collapsed && (
+                <svg aria-hidden viewBox="0 0 14 14" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="m2.5 7.3 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+              {collapsed ? "Expand" : done ? "Done, collapse" : "Collapse"}
+              <svg
+                aria-hidden
+                viewBox="0 0 12 12"
+                className={`h-3 w-3 transition-transform duration-200 motion-reduce:transition-none ${
+                  collapsed ? "" : "rotate-180"
+                }`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m3 4.5 3 3 3-3" />
+              </svg>
+            </button>
+          )}
+        </span>
       </div>
       <h2 className="display mt-2 text-[clamp(1.5rem,3vw,2.15rem)]">{title}</h2>
       <p className="mt-2.5 max-w-[56ch] text-[0.9375rem] leading-relaxed text-forest-900/60">
@@ -535,6 +679,165 @@ function ResumeBanner({
   );
 }
 
+const SELECT_CLASS =
+  "h-12 w-full min-w-0 rounded-xl border border-forest-900/15 bg-bone-100 px-4 text-[0.9375rem] text-forest-900";
+
+/**
+ * What the assessment needs to know about the entity before it can read the
+ * answers properly: where it reports, how far it operates, how it is weighed.
+ * The country picked here is the one the respondent's roadmap opens on.
+ */
+function EntityFields({
+  profile,
+  onChange,
+}: {
+  profile: ReturnType<typeof useAssessment>["profile"];
+  onChange: ReturnType<typeof useAssessment>["setProfile"];
+}) {
+  const set = (patch: Partial<typeof profile>) => onChange({ ...profile, ...patch });
+  const multi = profile.footprint === "multi";
+  const primary = roadmapFor(profile.country);
+  const others = profile.additionalCountries ?? [];
+
+  return (
+    <>
+      <label className="flex flex-col gap-2">
+        <span className="text-[0.8125rem] font-medium text-forest-900/70">Country you report in</span>
+        <select
+          value={profile.country ?? ""}
+          onChange={(e) =>
+            set({
+              country: e.target.value || undefined,
+              additionalCountries: others.filter((c) => c !== e.target.value),
+            })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Select a country</option>
+          {ROADMAP.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name} ({c.regulator})
+            </option>
+          ))}
+        </select>
+        {primary && (
+          <span className="text-[0.75rem] leading-snug text-forest-900/55">{primary.timeline}</span>
+        )}
+      </label>
+
+      <label className="flex flex-col gap-2">
+        <span className="text-[0.8125rem] font-medium text-forest-900/70">Where you operate</span>
+        <select
+          value={profile.footprint ?? ""}
+          onChange={(e) =>
+            set({
+              footprint: (e.target.value || undefined) as typeof profile.footprint,
+              additionalCountries: e.target.value === "multi" ? others : [],
+            })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Select one</option>
+          {FOOTPRINT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {multi && (
+        <fieldset className="sm:col-span-2">
+          <legend className="text-[0.8125rem] font-medium text-forest-900/70">
+            Other countries you operate in
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {ROADMAP.filter((c) => c.code !== profile.country).map((c) => {
+              const on = others.includes(c.code);
+              return (
+                <label
+                  key={c.code}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[0.875rem] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-forest-900 ${
+                    on
+                      ? "border-forest-900 bg-forest-900 text-bone-50"
+                      : "border-forest-900/15 bg-bone-100 text-forest-900 hover:border-forest-900/40"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={on}
+                    onChange={() =>
+                      set({
+                        additionalCountries: on
+                          ? others.filter((x) => x !== c.code)
+                          : [...others, c.code],
+                      })
+                    }
+                  />
+                  {c.name}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
+
+      <label className="flex flex-col gap-2">
+        <span className="text-[0.8125rem] font-medium text-forest-900/70">Industry (SASB)</span>
+        <select
+          value={profile.sasb ?? ""}
+          onChange={(e) => set({ sasb: (e.target.value || undefined) as typeof profile.sasb })}
+          className={SELECT_CLASS}
+        >
+          <option value="">Select an industry</option>
+          {SASB_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-2">
+        <span className="text-[0.8125rem] font-medium text-forest-900/70">How emissions are consolidated</span>
+        <select
+          value={profile.consolidation ?? ""}
+          onChange={(e) =>
+            set({ consolidation: (e.target.value || undefined) as typeof profile.consolidation })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Select an approach</option>
+          {CONSOLIDATION_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-2 sm:col-span-2">
+        <span className="text-[0.8125rem] font-medium text-forest-900/70">How the assessment is weighed</span>
+        <select
+          value={profile.materiality ?? ""}
+          onChange={(e) =>
+            set({ materiality: (e.target.value || undefined) as typeof profile.materiality })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Select one</option>
+          {MATERIALITY_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
 function Field({
   label,
   value,
@@ -543,6 +846,8 @@ function Field({
   placeholder,
   required,
   autoComplete,
+  readOnly,
+  note,
 }: {
   label: string;
   value: string;
@@ -551,6 +856,9 @@ function Field({
   placeholder?: string;
   required?: boolean;
   autoComplete?: string;
+  readOnly?: boolean;
+  /** A line under the field, such as why it cannot be changed. */
+  note?: string;
 }) {
   return (
     <label className="flex flex-col gap-2">
@@ -564,9 +872,13 @@ function Field({
         required={required}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        readOnly={readOnly}
         onChange={(e) => onChange(e.target.value)}
-        className="h-12 rounded-xl border border-forest-900/15 bg-bone-100 px-4 text-[0.9375rem] text-forest-900 transition-colors focus:border-forest-900/40"
+        className={`h-12 w-full min-w-0 rounded-xl border border-forest-900/15 px-4 text-[0.9375rem] text-forest-900 transition-colors focus:border-forest-900/40 ${
+          readOnly ? "bg-forest-900/[0.04] text-forest-900/65" : "bg-bone-100"
+        }`}
       />
+      {note && <span className="text-[0.75rem] text-forest-900/50">{note}</span>}
     </label>
   );
 }

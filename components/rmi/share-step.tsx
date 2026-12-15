@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import type { Session } from "./use-assessment";
 
 type Row = { name: string; email: string; relationship: string };
@@ -23,8 +23,14 @@ const RELATIONSHIPS = [
 export function ShareStep({
   session,
   onSent,
+  loginEmail,
 }: {
   session: Session | null;
+  /**
+   * When given, once the invitations are out the person is asked to log in to
+   * follow their stakeholders, with this email filled in for them.
+   */
+  loginEmail?: string;
   /** Called once the invitations have gone out, so a page showing who was invited can refresh. */
   onSent?: () => void;
 }) {
@@ -94,6 +100,25 @@ export function ShareStep({
             </li>
           ))}
         </ul>
+        {loginEmail !== undefined && (
+          <div className="mt-7 rounded-2xl border border-lime-500/40 bg-lime-500/10 p-5">
+            <p className="text-[0.9375rem] font-medium text-bone-50">
+              Log in to follow your stakeholders
+            </p>
+            <p className="mt-2 text-[0.875rem] leading-relaxed text-bone-100/70">
+              See who has answered and who has not, and your ratings and responses as they come
+              in. You log in with a short code, no password.
+            </p>
+            <ButtonLink
+              href={`/rmi/login?from=share&email=${encodeURIComponent(loginEmail)}`}
+              variant="lime"
+              size="md"
+              className="mt-4"
+            >
+              Log in
+            </ButtonLink>
+          </div>
+        )}
         <Button variant="dark" size="sm" className="mt-6" onClick={() => setState("idle")}>
           Add more people
         </Button>

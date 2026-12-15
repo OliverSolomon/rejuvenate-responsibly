@@ -1,8 +1,10 @@
+import Link from "next/link";
+import { currentRespondent, maskContactKey } from "@/lib/rmi/respondent-auth";
+import { Logo } from "@/components/ui/logo";
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/seo";
 import { RespondentDashboard } from "@/components/rmi/dashboard/respondent-dashboard";
 import { ButtonLink } from "@/components/ui/button";
-import { Container } from "@/components/ui/section";
 import { buildRespondentView } from "@/lib/rmi/respondent-dashboard";
 import { getAssessment, listStakeholderResponses, normaliseCode } from "@/lib/rmi/store";
 
@@ -55,31 +57,47 @@ export default async function DashboardPage({ searchParams }: PageProps<"/rmi/da
   };
 
   const outcome = await load(pick("id"), pick("t"));
+  const respondent = await currentRespondent();
 
+  if (outcome.kind === "ok") {
+    return (
+      <RespondentDashboard
+        view={outcome.view}
+        signedIn={respondent !== null}
+        accountLabel={respondent ? maskContactKey(respondent) : null}
+        initialTab={pick("tab")}
+        openReport={pick("report") === "1"}
+      />
+    );
+  }
+
+  // The website header is left out of this route, so a problem page carries its own.
   return (
-    <div className="bg-bone-100 pt-28 pb-28 sm:pt-32">
-      <Container size="default">
-        {outcome.kind === "ok" ? (
-          <RespondentDashboard view={outcome.view} />
-        ) : (
-          <div className="mx-auto max-w-xl py-16">
-            <h1 className="display text-3xl">{PROBLEM[outcome.kind].title}</h1>
-            <p className="mt-4 text-[1.0625rem] leading-relaxed text-forest-900/65">
-              {PROBLEM[outcome.kind].body}
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <ButtonLink href="/rmi/resume" size="lg">
-                Enter my reference
-              </ButtonLink>
-              {outcome.kind === "unavailable" && (
-                <ButtonLink href="/contact" variant="ghost" size="lg" arrow={false}>
-                  Contact us
-                </ButtonLink>
-              )}
-            </div>
-          </div>
-        )}
-      </Container>
+    <div className="min-h-screen bg-bone-100">
+      <div className="border-b border-forest-900/8 px-5 py-3 sm:px-8">
+        <Link href="/" aria-label="Rejuvenate Responsibly, home" className="inline-block">
+          <Logo />
+        </Link>
+      </div>
+      <div className="mx-auto max-w-xl px-5 py-20">
+        <h1 className="display text-3xl">{PROBLEM[outcome.kind].title}</h1>
+        <p className="mt-4 text-[1.0625rem] leading-relaxed text-forest-900/65">
+          {PROBLEM[outcome.kind].body}
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <ButtonLink href="/rmi/resume" size="lg">
+            Enter my reference
+          </ButtonLink>
+          <ButtonLink href="/rmi/login" variant="ghost" size="lg" arrow={false}>
+            Log in
+          </ButtonLink>
+          {outcome.kind === "unavailable" && (
+            <ButtonLink href="/contact" variant="ghost" size="lg" arrow={false}>
+              Contact us
+            </ButtonLink>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

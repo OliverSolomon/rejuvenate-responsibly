@@ -21,9 +21,9 @@ const PAYMENT: Record<string, { label: string; tone: BadgeTone }> = {
 
 const REPORT: Record<ReportState, { label: string; tone: BadgeTone }> = {
   none: { label: "No report", tone: "quiet" },
-  draft: { label: "Draft report", tone: "pending" },
-  issued: { label: "Report issued", tone: "strong" },
-  sent: { label: "Report sent", tone: "strong" },
+  draft: { label: "Awaiting release", tone: "pending" },
+  issued: { label: "Edited, awaiting release", tone: "pending" },
+  sent: { label: "Report released", tone: "strong" },
   expired: { label: "Report expired", tone: "pending" },
 };
 

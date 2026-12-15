@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useHydrated } from "@/lib/use-hydrated";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 
 type State = "checking" | "paid" | "pending" | "failed" | "unknown";
@@ -20,7 +19,6 @@ export function PaymentStatus({
   orderTrackingId?: string;
   merchantReference?: string;
 }) {
-  const router = useRouter();
   const hydrated = useHydrated();
   const [state, setState] = useState<State>("checking");
   const [session] = useState<{ id: string; token: string } | null>(() => {
@@ -109,11 +107,11 @@ export function PaymentStatus({
     },
     paid: {
       title: "Payment received",
-      body: "Your assessment is open. Everything saves as you go, and your reference is in your inbox.",
+      body: "Your report is unlocked. Go back to your dashboard and write it. It takes about a minute, and you can download the PDF when it is done.",
     },
     pending: {
       title: "Payment is still settling",
-      body: "Some methods take a minute to confirm. We will email you the moment it clears, and you can start the assessment now either way.",
+      body: "Some methods take a minute to confirm. We will email you the moment it clears. Your dashboard and your stakeholders carry on in the meantime.",
     },
     failed: {
       title: "That payment did not go through",
@@ -146,14 +144,16 @@ export function PaymentStatus({
       </div>
 
       <div className="mt-8 flex flex-wrap gap-3">
-        <ButtonLink href={`/rmi/assessment?id=${session.id}&t=${session.token}`} size="lg">
-          {state === "paid" ? "Start my assessment" : "Open my assessment"}
+        <ButtonLink
+          href={`/rmi/dashboard?id=${encodeURIComponent(session.id)}&t=${encodeURIComponent(session.token)}&report=1`}
+          size="lg"
+        >
+          {state === "paid"
+            ? "Get my report"
+            : state === "failed" || state === "unknown"
+              ? "Try paying again"
+              : "Back to my dashboard"}
         </ButtonLink>
-        {(state === "failed" || state === "unknown") && (
-          <Button variant="ghost" size="lg" onClick={() => router.push("/rmi")}>
-            Try paying again
-          </Button>
-        )}
       </div>
     </div>
   );

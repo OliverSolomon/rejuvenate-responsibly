@@ -10,13 +10,13 @@ import {
   setReport,
 } from "@/lib/rmi/store";
 import {
-  reportReadyEmail,
   send,
   shareInviteEmail,
 } from "@/lib/rmi/mailer";
+import { paymentHold } from "@/lib/rmi/payment-gate";
 import { generateReport } from "@/lib/rmi/report";
 import { reportConfigured } from "@/lib/rmi/settings";
-import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
+import { siteUrl } from "@/lib/rmi/urls";
 import { scoreAssessment, type Answers } from "@/lib/rmi/scoring";
 
 export const runtime = "nodejs";
@@ -180,6 +180,10 @@ async function onStakeholderResponse(assessmentId: string): Promise<void> {
       });
       return;
     }
+    if (await paymentHold(assessment)) {
+      console.info("[rmi:share] all stakeholders in, report waiting on payment", { assessmentId });
+      return;
+    }
     if (!(await reportConfigured(assessment.companyId))) {
       console.warn("[rmi:share] all stakeholders in but no OpenRouter API key is set", {
         assessmentId,
@@ -190,19 +194,9 @@ async function onStakeholderResponse(assessmentId: string): Promise<void> {
     const generated = await generateReport(assessment, responses);
     await setReport(assessmentId, { ...generated, generatedAt: new Date().toISOString() });
 
-    const link = `${siteUrl()}/rmi/report?id=${assessment.id}&t=${assessment.token}`;
-    await send({
-      kind: "report",
-      to: assessment.profile.email,
-      ...reportReadyEmail({
-        organisation: assessment.profile.organisation,
-        code: assessment.id,
-        link,
-        dashboardLink: dashboardUrl(assessment.id, assessment.token),
-        respondents: responses.length,
-      }),
-    });
-    console.info("[rmi:share] report written and sent", { assessmentId });
+    // No email to the client: the report waits for an admin to authorise its
+    // release, and the release is what tells them it is ready.
+    console.info("[rmi:share] report written, awaiting release", { assessmentId });
   } catch (err) {
     console.error("[rmi:share] could not finish the report", err);
   }

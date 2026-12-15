@@ -31,6 +31,9 @@ export type OrganisationRow = {
   contactName: string;
   email: string;
   sector: string;
+  phone: string;
+  /** Roadmap country code the entity reports in, if they said. */
+  country: string | null;
   status: Assessment["status"];
   paymentStatus: Assessment["payment"]["status"];
   overall: number | null;
@@ -123,6 +126,8 @@ function rowFor(a: Assessment): OrganisationRow {
     contactName: a.profile.contactName,
     email: a.profile.email,
     sector: a.profile.sector,
+    phone: a.profile.phone ?? "",
+    country: a.workspace?.country ?? null,
     status: a.status,
     paymentStatus: a.payment.status,
     overall: a.score?.overall ?? null,

@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ScoreDial } from "./score-dial";
+import { ReportDialog, reportLabel, useReportAccess } from "./report-access";
 import { ShareStep } from "./share-step";
 import { Button, ButtonLink } from "@/components/ui/button";
 import type { ScoreResult } from "@/lib/rmi/scoring";
@@ -24,32 +23,6 @@ export function ResultPanel({
   error: string | null;
   onRetry: () => void;
 }) {
-  const router = useRouter();
-  const [report, setReport] = useState<{ state: "idle" | "working" | "done" | "failed"; message?: string }>({
-    state: "idle",
-  });
-
-  async function generate() {
-    if (!session) return;
-    setReport({ state: "working" });
-    try {
-      const res = await fetch("/api/rmi/report", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: session.id, token: session.token }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error ?? "The report could not be generated.");
-      setReport({ state: "done" });
-      router.push(`/rmi/report?id=${session.id}&t=${session.token}`);
-    } catch (err) {
-      setReport({
-        state: "failed",
-        message: err instanceof Error ? err.message : "The report could not be generated.",
-      });
-    }
-  }
-
   if (!result) return null;
 
   return (
@@ -201,50 +174,55 @@ export function ResultPanel({
               Share it with the other parties
             </h2>
             <div className="mt-6">
-              <ShareStep session={session} />
+              <ShareStep session={session} loginEmail={profile.email} />
             </div>
           </div>
 
-          <div className="mt-6 rounded-card border border-forest-900/12 bg-bone-50 p-7 sm:p-9">
-            <h2 className="display text-[clamp(1.4rem,2.6vw,1.9rem)]">Your report</h2>
-            <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-forest-900/65">
-              Your report is written on its own once the last stakeholder has answered,
-              and we email you the link. You do not have to wait here for it. Generate one
-              now if you want to see where things stand, though with responses still
-              outstanding the gap analysis has nothing to compare against yet.
-            </p>
-
-            {report.state === "failed" && (
-              <p className="mt-5 rounded-2xl border border-clay-400/30 bg-clay-400/8 p-4 text-[0.875rem] text-clay-500">
-                {report.message}
-              </p>
-            )}
-
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button
-                variant="primary"
-                size="lg"
-                arrow
-                onClick={generate}
-                disabled={!session || report.state === "working"}
-              >
-                {report.state === "working" ? "Writing your report..." : "Generate a draft now"}
-              </Button>
-              <Link
-                href="/contact"
-                className="text-[0.875rem] text-forest-900/60 underline-offset-4 hover:underline"
-              >
-                Talk to a consultant first
-              </Link>
-            </div>
-            {report.state === "working" && (
-              <p className="mt-4 text-[0.8125rem] text-forest-900/45">
-                This takes up to a minute. Leave the tab open.
-              </p>
-            )}
-          </div>
+          <ReportCard session={session} />
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The report is asked for here, after the score has been seen. Pressing the
+ * button opens the dialog, which shows the plans only if there is something to
+ * pay, and otherwise writes the report.
+ */
+function ReportCard({ session }: { session: Session | null }) {
+  return (
+    <div className="mt-6 rounded-card border border-forest-900/12 bg-bone-50 p-7 sm:p-9">
+      <h2 className="display text-[clamp(1.4rem,2.6vw,1.9rem)]">Your report</h2>
+      <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-forest-900/65">
+        Your score is yours to keep. The report is the written analysis behind it: where you are
+        strong, where the gaps are and what to do first. It is written once the last stakeholder
+        has answered, and we email you the link. You can ask for it sooner, though with answers
+        still outstanding there is less to compare you against.
+      </p>
+      {session ? <ReportCardLive session={session} /> : null}
+      <div className="mt-6">
+        <Link
+          href="/contact"
+          className="text-[0.875rem] text-forest-900/60 underline-offset-4 hover:underline"
+        >
+          Talk to a consultant first
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function ReportCardLive({ session }: { session: Session }) {
+  const flow = useReportAccess(session, { exists: false, released: false });
+  return (
+    <>
+      <div className="mt-7">
+        <Button variant="primary" size="lg" arrow onClick={flow.request}>
+          {reportLabel(flow)}
+        </Button>
+      </div>
+      <ReportDialog flow={flow} session={session} />
+    </>
   );
 }

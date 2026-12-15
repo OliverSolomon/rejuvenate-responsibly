@@ -136,6 +136,7 @@ export async function createAssessment(
         email: profile.email,
         role: profile.role,
         sector: profile.sector,
+        phone: profile.phone ?? "",
       })
       .select(ASSESSMENT_SELECT)
       .single();
@@ -167,6 +168,7 @@ export async function updateAssessment(
     row.email = patch.profile.email;
     row.role = patch.profile.role;
     row.sector = patch.profile.sector;
+    row.phone = patch.profile.phone ?? "";
   }
   if (patch.answers) row.answers = patch.answers;
   if (patch.score !== undefined) row.score = patch.score;

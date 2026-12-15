@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ShareStep } from "../share-step";
 import type { Session } from "../use-assessment";
 import type { RespondentView } from "@/lib/rmi/respondent-dashboard";
-import { Empty, Panel, PanelHeading, longDate } from "./bits";
+import { Empty, Meter, Panel, PanelHeading, longDate, pts } from "./bits";
 
 export function StakeholdersTab({
   view,
@@ -70,6 +70,59 @@ export function StakeholdersTab({
             reply to any email from us and we will send it for you.
           </p>
         )}
+      </Panel>
+
+      <Panel>
+        <PanelHeading
+          eyebrow="Ratings and responses"
+          title="How they rate you"
+          blurb="Your own score for each pillar next to what your stakeholders said. Their answers are combined, so no one is named or can be picked out."
+        />
+        {st.consensus ? (
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-left text-[0.875rem]">
+              <thead>
+                <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
+                  <th scope="col" className="py-2 pr-4 font-medium">Pillar</th>
+                  <th scope="col" className="px-3 py-2 font-medium">You</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Stakeholders</th>
+                  <th scope="col" className="py-2 pl-3 text-right font-medium">Gap</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-forest-900/8">
+                {view.pillars.map((p) => (
+                  <tr key={p.id}>
+                    <th scope="row" className="py-3.5 pr-4 font-medium">{p.title}</th>
+                    <td className="min-w-36 px-3 py-3.5">
+                      <Meter value={p.self.score} label={`Your ${p.title} score`} />
+                    </td>
+                    <td className="min-w-36 px-3 py-3.5">
+                      {p.stakeholder ? (
+                        <Meter value={p.stakeholder.score} tone="lime" label={`Stakeholder ${p.title} score`} />
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="py-3.5 pl-3 text-right tabular-nums">
+                      {p.gap === null ? "—" : pts(p.gap)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="mt-6">
+            <Empty>
+              {st.invited === 0
+                ? "Invite stakeholders below. Their ratings appear here as soon as the first one answers."
+                : "Nobody has answered yet. Their ratings appear here as soon as the first one does."}
+            </Empty>
+          </div>
+        )}
+        <p className="mt-5 text-[0.8125rem] text-forest-900/50">
+          Your own answers, one by one, are in the Audit trail tab.
+        </p>
       </Panel>
 
       <div className="rounded-card bg-forest-900 p-6 text-bone-100 sm:p-9 dark-panel">

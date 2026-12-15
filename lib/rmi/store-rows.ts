@@ -62,6 +62,7 @@ export type AssessmentRow = {
   email: string;
   role: string;
   sector: string;
+  phone?: string | null;
   answers: Answers;
   score: ScoreSummary | null;
   payment_status: PaymentStatus;
@@ -147,6 +148,7 @@ export function toAssessment(r: AssessmentRow): Assessment {
       email: r.email,
       role: r.role,
       sector: r.sector,
+      phone: r.phone ?? "",
     },
     answers: r.answers ?? {},
     score: r.score ?? null,
@@ -184,6 +186,7 @@ export function assessmentRow(a: Assessment) {
     email: a.profile.email,
     role: a.profile.role,
     sector: a.profile.sector,
+    phone: a.profile.phone ?? "",
     answers: a.answers,
     score: a.score,
     payment_status: a.payment.status,

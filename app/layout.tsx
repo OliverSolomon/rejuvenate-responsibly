@@ -11,23 +11,16 @@ import { contactDetails } from "@/lib/rmi/settings";
 
 /* Self-hosted so the site has no runtime dependency on Google Fonts. */
 const body = localFont({
-  src: "./fonts/inter-tight-latin-wght-normal.woff2",
+  src: "./fonts/dm-sans-latin-wght-normal.woff2",
   variable: "--font-body",
   weight: "100 900",
   display: "swap",
 });
 
-const display = localFont({
-  src: "./fonts/schibsted-grotesk-latin-wght-normal.woff2",
-  variable: "--font-display",
-  weight: "400 900",
-  display: "swap",
-});
-
 const serif = localFont({
-  src: "./fonts/instrument-serif-latin-400-normal.woff2",
+  src: "./fonts/source-serif-4-latin-wght-normal.woff2",
   variable: "--font-serif",
-  weight: "400",
+  weight: "200 900",
   display: "swap",
 });
 
@@ -101,7 +94,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${body.variable} ${display.variable} ${serif.variable} h-full antialiased`}
+      className={`${body.variable} ${serif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-bone-100 text-forest-900">
         <script

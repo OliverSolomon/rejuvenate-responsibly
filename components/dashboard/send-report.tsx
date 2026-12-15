@@ -70,7 +70,7 @@ export function SendReport({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error ?? "That did not work.");
-      setNotice("Report written. Read it over, then preview and send.");
+      setNotice("Report written. Read it over, then preview and release.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work.");
@@ -106,13 +106,13 @@ export function SendReport({
   return (
     <div className="flex flex-col items-end gap-2">
       <ButtonLink href={href} variant="primary" size="md">
-        {sentBefore ? "Preview and send again" : "Preview and send"}
+        {sentBefore ? "Preview and release again" : "Review and release"}
       </ButtonLink>
 
       <p className="max-w-[34ch] text-right text-[0.75rem] leading-relaxed text-forest-900/50">
         {sentBefore ? (
           <>
-            Sent to {submitterEmail} on {fmt(sentAt!)}
+            Released to {submitterEmail} on {fmt(sentAt!)}
             {sentBy ? ` by ${sentBy}` : ""}
             {sentOutstanding ? `, ${sentOutstanding} answers outstanding` : ""}.
             {editedAfterSent ? " Edited since." : ""}
@@ -121,7 +121,7 @@ export function SendReport({
           <>
             {outstanding.length} of {invited}{" "}
             {invited === 1 ? "stakeholder has" : "stakeholders have"} not answered. You can still
-            send, and the preview says so.
+            release, and the preview says so.
           </>
         ) : invited === 0 ? (
           <>No stakeholders were invited, so there is no outside view to compare against.</>

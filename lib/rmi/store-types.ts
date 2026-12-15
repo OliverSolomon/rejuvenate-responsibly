@@ -34,6 +34,8 @@ export type Profile = {
   email: string;
   role: string;
   sector: string;
+  /** Mobile number, optional. A second way to sign in to the respondent dashboard. */
+  phone?: string;
 };
 
 export type ScoreSummary = {

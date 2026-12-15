@@ -104,22 +104,16 @@ export async function POST(
       { status: 502 },
     );
   }
-  if (!delivery.queued) {
-    // No mail provider configured. Do not record a send nobody received.
-    return NextResponse.json(
-      {
-        error:
-          "Email is not configured on the server, so nothing was sent. Add the Mailtrap token first.",
-      },
-      { status: 503 },
-    );
-  }
 
+  // Releasing is what opens the report to the client in their dashboard. The
+  // email is how they hear of it, so with no mail provider configured the
+  // release still stands and the answer says nobody was emailed.
   await markReportSent(assessment.id, user.email, outstanding);
   return NextResponse.json({
     sent: true,
     to: assessment.profile.email,
     outstanding,
     attached: attachments.length > 0,
+    emailed: delivery.queued,
   });
 }

@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         skipped: true,
-        redirectUrl: `${base}/rmi/assessment?id=${assessment.id}&t=${assessment.token}`,
+        redirectUrl: `${base}/rmi/dashboard?id=${assessment.id}&t=${assessment.token}&report=1`,
       },
       { status: 201 },
     );

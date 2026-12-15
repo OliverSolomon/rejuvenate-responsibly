@@ -20,12 +20,50 @@ export const CONSOLIDATION_OPTIONS = [
 
 export type Consolidation = (typeof CONSOLIDATION_OPTIONS)[number]["value"];
 
+/** Whether an entity reports from one country or across several. */
+export const FOOTPRINT_OPTIONS = [
+  { value: "single", label: "Single-country entity" },
+  { value: "multi", label: "Multi-country group" },
+] as const;
+export type Footprint = (typeof FOOTPRINT_OPTIONS)[number]["value"];
+
+/**
+ * How the assessment is weighed. Blended keeps regional impact beside financial
+ * materiality; ISSB looks only at what IFRS S1 and S2 ask for.
+ */
+export const MATERIALITY_OPTIONS = [
+  { value: "blended", label: "Blended: regional impact and financial", hint: "The East African reading." },
+  { value: "issb", label: "ISSB financial materiality only", hint: "Strictly what IFRS S1 and S2 require." },
+] as const;
+export type Materiality = (typeof MATERIALITY_OPTIONS)[number]["value"];
+
+/** SASB industry standards the assessment recognises, grouped the way the questions are tagged. */
+export const SASB_OPTIONS = [
+  { value: "FN-IN", label: "Insurance (FN-IN)", group: "FIN" },
+  { value: "FN-CB", label: "Commercial banks (FN-CB)", group: "FIN" },
+  { value: "FN-AC", label: "Asset management and custody (FN-AC)", group: "FIN" },
+  { value: "IF-EU", label: "Electric utilities and power generators (IF-EU)", group: "ENR" },
+  { value: "FB-AG", label: "Agricultural products (FB-AG)", group: "AGF" },
+  { value: "FB-PF", label: "Processed foods (FB-PF)", group: "AGF" },
+  { value: "EM-CM", label: "Construction materials (EM-CM)", group: "EXT" },
+  { value: "EM-IS", label: "Iron and steel producers (EM-IS)", group: "EXT" },
+  { value: "TC", label: "Semiconductors and software (TC)", group: "TEC" },
+  { value: "RT-CP", label: "Containers and packaging (RT-CP)", group: "PKG" },
+] as const;
+export type SasbIndustry = (typeof SASB_OPTIONS)[number]["value"];
+
 export type GhgFigure = { base: number; curr: number };
 export type ExposureFigure = { amount: number; share: number; horizon: string };
 
 export type Workspace = {
   /** ISO code from roadmap.ts. Absent until the respondent picks one. */
   country?: string;
+  /** Entity profile given when the assessment is started. */
+  footprint?: Footprint;
+  /** Other roadmap countries it operates in, besides `country`. */
+  additionalCountries?: string[];
+  materiality?: Materiality;
+  sasb?: SasbIndustry;
   consolidation?: Consolidation;
   ghg?: Record<string, GhgFigure>;
   exposure?: Record<string, ExposureFigure>;
@@ -217,6 +255,23 @@ export function cleanWorkspace(input: unknown): Workspace {
   if (typeof raw.country === "string" && roadmapFor(raw.country)) {
     out.country = raw.country.trim().toUpperCase();
   }
+
+  const footprint = FOOTPRINT_OPTIONS.find((o) => o.value === raw.footprint);
+  if (footprint) out.footprint = footprint.value;
+
+  if (Array.isArray(raw.additionalCountries)) {
+    const codes = raw.additionalCountries
+      .filter((c): c is string => typeof c === "string" && Boolean(roadmapFor(c)))
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => c !== out.country);
+    out.additionalCountries = [...new Set(codes)];
+  }
+
+  const materiality = MATERIALITY_OPTIONS.find((o) => o.value === raw.materiality);
+  if (materiality) out.materiality = materiality.value;
+
+  const sasb = SASB_OPTIONS.find((o) => o.value === raw.sasb);
+  if (sasb) out.sasb = sasb.value;
 
   const approach = CONSOLIDATION_OPTIONS.find((o) => o.value === raw.consolidation);
   if (approach) out.consolidation = approach.value;

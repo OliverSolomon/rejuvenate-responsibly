@@ -1,3 +1,4 @@
+import { roadmapFor } from "@/lib/rmi/roadmap";
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/seo";
 import Link from "next/link";
@@ -126,7 +127,14 @@ export default async function ResponsesPage() {
                         {names.get(r.companyId) ?? r.companyId}
                       </td>
                     )}
-                    <td className="px-4 py-3.5 text-forest-900/70">{r.sector || "--"}</td>
+                    <td className="px-4 py-3.5 text-forest-900/70">
+                      {r.sector || "--"}
+                      {r.country && (
+                        <span className="mt-0.5 block text-[0.75rem] text-forest-900/45">
+                          {roadmapFor(r.country)?.name ?? r.country}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5 whitespace-nowrap text-forest-900/70">
                       {formatDate(r.createdAt)}
                     </td>
@@ -168,7 +176,9 @@ export default async function ResponsesPage() {
                 </Link>
                 <p className="mt-1 text-[0.75rem] text-forest-900/45">
                   {names ? `${names.get(r.companyId) ?? r.companyId} · ` : ""}
-                  {r.id} · {r.sector || "Sector not given"} · {formatDate(r.createdAt)}
+                  {r.id} · {r.sector || "Sector not given"}
+                  {r.country ? ` · ${roadmapFor(r.country)?.name ?? r.country}` : ""} ·{" "}
+                  {formatDate(r.createdAt)}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {r.sample && <SampleBadge />}

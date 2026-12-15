@@ -22,6 +22,7 @@ const longDate = (iso: string) =>
 export function ReportView({ id, token }: { id?: string; token?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -33,7 +34,8 @@ export function ReportView({ id, token }: { id?: string; token?: string }) {
       const res = await fetch(
         `/api/rmi/report?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`,
       );
-      if (res.ok) setReport(await res.json());
+      if (res.status === 202) setPending(true);
+      else if (res.ok) setReport(await res.json());
       else setError((await res.json())?.error ?? "No report has been generated yet.");
     })();
   }, [id, token]);
@@ -50,11 +52,38 @@ export function ReportView({ id, token }: { id?: string; token?: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "The report could not be rebuilt.");
-      setReport(data);
+      if (data?.pending) setPending(true);
+      else setReport(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The report could not be rebuilt.");
     }
     setBusy(false);
+  }
+
+  if (pending && !report) {
+    return (
+      <div className="bg-bone-100 pt-32 pb-28">
+        <Container size="default">
+          <div className="mx-auto max-w-xl">
+            <h1 className="display text-[clamp(2rem,4.6vw,3rem)]">Your report is in review</h1>
+            <p className="mt-4 text-[1.0625rem] leading-relaxed text-forest-900/65">
+              It has been written and is with our team. We read every report and stamp it before
+              it is released, then email you the link. Come back to this page once you have it.
+            </p>
+            {id && token && (
+              <div className="mt-8">
+                <ButtonLink
+                  href={`/rmi/dashboard?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`}
+                  size="lg"
+                >
+                  Back to my dashboard
+                </ButtonLink>
+              </div>
+            )}
+          </div>
+        </Container>
+      </div>
+    );
   }
 
   if ((error || missingLink) && !report) {

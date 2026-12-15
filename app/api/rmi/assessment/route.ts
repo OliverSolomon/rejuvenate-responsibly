@@ -5,23 +5,64 @@ import {
   createAssessment,
   getAssessment,
   normaliseCode,
+  setWorkspace,
   updateAssessment,
   type Profile,
 } from "@/lib/rmi/store";
 import { assessmentAccessEmail, send } from "@/lib/rmi/mailer";
 import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
-import type { Answers } from "@/lib/rmi/scoring";
+import { scoreAssessment, type Answers } from "@/lib/rmi/scoring";
+import { cleanWorkspace, type Workspace } from "@/lib/rmi/workspace";
 
 export const runtime = "nodejs";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** What was typed, trimmed and kept to digits, spaces and the usual separators. */
+const cleanPhone = (v: unknown): string =>
+  typeof v === "string" ? v.replace(/[^\d+\s()-]/g, "").trim().slice(0, 24) : "";
+
+const ENTITY_KEYS = [
+  "country",
+  "footprint",
+  "additionalCountries",
+  "materiality",
+  "sasb",
+  "consolidation",
+] as const;
+
+/**
+ * The entity details (country, footprint, materiality, industry, GHG approach)
+ * travel with the profile from the form but live in the assessment's workspace,
+ * next to the country the respondent's dashboard already reads.
+ */
+function entityFrom(source: unknown): Workspace {
+  if (!source || typeof source !== "object") return {};
+  const raw = source as Record<string, unknown>;
+  return cleanWorkspace(Object.fromEntries(ENTITY_KEYS.map((k) => [k, raw[k]])));
+}
+
+/** Writes entity details without disturbing the climate or CBK figures already there. */
+async function saveEntity(id: string, token: string, source: unknown) {
+  const entity = entityFrom(source);
+  if (Object.keys(entity).length === 0) return;
+  const current = await getAssessment(id, token);
+  if (!current) return;
+  const merged: Workspace = { ...(current.workspace ?? {}), ...entity };
+  // Other countries only make sense for a group, and never repeat the main one.
+  merged.additionalCountries =
+    merged.footprint === "single"
+      ? []
+      : (merged.additionalCountries ?? []).filter((c) => c !== merged.country);
+  await setWorkspace(id, token, merged);
+}
 
 function publicView(a: NonNullable<Awaited<ReturnType<typeof getAssessment>>>) {
   return {
     id: a.id,
     token: a.token,
     status: a.status,
-    profile: a.profile,
+    profile: { ...a.profile, ...entityFrom(a.workspace) },
     answers: a.answers,
     score: a.score,
     payment: { status: a.payment.status, tier: a.payment.tier },
@@ -32,6 +73,8 @@ function publicView(a: NonNullable<Awaited<ReturnType<typeof getAssessment>>>) {
       respondedAt: s.respondedAt,
     })),
     hasReport: Boolean(a.report),
+    /** An admin has authorised it, so the client may read and download it. */
+    reportReleased: Boolean(a.report?.sentAt),
     resumeUrl: `${siteUrl()}/rmi/assessment?id=${a.id}&t=${a.token}`,
   };
 }
@@ -96,8 +139,13 @@ export async function POST(request: Request) {
       email: profile.email.trim().toLowerCase(),
       role: profile.role?.trim() ?? "",
       sector: profile.sector?.trim() ?? "",
+      phone: cleanPhone(profile.phone),
     },
     await companyFor(new URL(request.url)),
+  );
+
+  await saveEntity(created.id, created.token, profile).catch((err) =>
+    console.error("[rmi:assessment] could not save the entity profile", err),
   );
 
   const resumeUrl = `${siteUrl()}/rmi/assessment?id=${created.id}&t=${created.token}`;
@@ -122,7 +170,6 @@ export async function PATCH(request: Request) {
     token?: string;
     profile?: Profile;
     answers?: Answers;
-    score?: NonNullable<Awaited<ReturnType<typeof getAssessment>>>["score"];
     submit?: boolean;
   };
   try {
@@ -135,10 +182,54 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Missing assessment ID or link." }, { status: 400 });
   }
 
-  const updated = await updateAssessment(normaliseCode(body.id), body.token, {
-    ...(body.profile ? { profile: body.profile } : {}),
+  const code = normaliseCode(body.id);
+  const existing = await getAssessment(code, body.token);
+  if (!existing) {
+    return NextResponse.json({ error: "That assessment link is not valid." }, { status: 404 });
+  }
+
+  // The profile is only taken once it is a usable one, with the email in the
+  // form the account lookup compares against. A half typed address is left for
+  // the next autosave.
+  const profile =
+    body.profile?.email && EMAIL.test(body.profile.email.trim())
+      ? {
+          organisation: body.profile.organisation?.trim() ?? existing.profile.organisation,
+          contactName: body.profile.contactName?.trim() ?? "",
+          email: body.profile.email.trim().toLowerCase(),
+          role: body.profile.role?.trim() ?? "",
+          sector: body.profile.sector?.trim() ?? "",
+          phone: cleanPhone(body.profile.phone),
+        }
+      : null;
+
+  if (profile && body.profile) {
+    await saveEntity(code, body.token, body.profile).catch((err) =>
+      console.error("[rmi:assessment] could not save the entity profile", err),
+    );
+  }
+
+  // The score is worked out here from the stored answers. Whatever score the
+  // browser worked out for its own results page is not what gets recorded, so
+  // what the admin and the report see cannot be edited from the client.
+  const answers = body.answers ?? existing.answers;
+  const rescore = body.submit === true || (Boolean(body.answers) && existing.status === "submitted");
+  const scored = rescore ? scoreAssessment(answers, "client") : null;
+
+  const updated = await updateAssessment(code, body.token, {
+    ...(profile ? { profile } : {}),
     ...(body.answers ? { answers: body.answers } : {}),
-    ...(body.score ? { score: body.score } : {}),
+    ...(scored
+      ? {
+          score: {
+            overall: scored.overall,
+            coverage: scored.coverage,
+            depth: scored.depth,
+            tier: scored.tier.name,
+            sections: scored.sections.map((s) => ({ id: s.id, score: s.score })),
+          },
+        }
+      : {}),
     ...(body.submit
       ? { status: "submitted" as const, submittedAt: new Date().toISOString() }
       : {}),

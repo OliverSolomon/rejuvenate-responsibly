@@ -34,6 +34,12 @@ export async function GET(request: Request) {
 
   const report = assessment.report;
   const pdfPath = report?.pdfPath;
+  if (report && !report.sentAt) {
+    return NextResponse.json(
+      { error: "Your report is still being reviewed and has not been released yet." },
+      { status: 403 },
+    );
+  }
   if (!report || !pdfPath) {
     return NextResponse.json(
       {

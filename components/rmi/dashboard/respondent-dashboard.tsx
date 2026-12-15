@@ -1,36 +1,89 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Button, ButtonLink } from "@/components/ui/button";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ButtonLink } from "@/components/ui/button";
+import { ReportDialog, reportLabel, useReportAccess } from "../report-access";
 import { cbkScore } from "@/lib/rmi/cbk";
 import type { RespondentView } from "@/lib/rmi/respondent-dashboard";
 import { SECTIONS } from "@/lib/rmi/questions";
 import { hasClimateData, type Workspace } from "@/lib/rmi/workspace";
 import type { Session } from "../use-assessment";
+import { RespondentLogoutButton } from "../respondent-logout-button";
 import { Meter, Panel, SaveBadge, longDate } from "./bits";
 import { AuditTab } from "./audit-tab";
 import { CbkTab } from "./cbk-tab";
 import { ClimateTab } from "./climate-tab";
 import { GapsTab } from "./gaps-tab";
 import { OverviewTab } from "./overview-tab";
+import {
+  DashboardShell,
+  Icon,
+  SIDEBAR_ROW,
+  type NavGroup,
+  type SideAction,
+} from "./shell";
 import { StakeholdersTab } from "./stakeholders-tab";
 import { useDashboardSaver } from "./use-saver";
 
 const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "gaps", label: "Gaps" },
-  { id: "audit", label: "Audit trail" },
-  { id: "climate", label: "Climate" },
-  { id: "cbk", label: "CBK adherence" },
-  { id: "stakeholders", label: "Stakeholders" },
+  {
+    id: "overview",
+    label: "Overview",
+    blurb: "Your score, how it breaks down, and what to do next.",
+  },
+  {
+    id: "gaps",
+    label: "Gaps",
+    blurb: "Where you said no, ranked by how much each one is costing you.",
+  },
+  {
+    id: "audit",
+    label: "Audit trail",
+    blurb: "Record where the proof for each yes can be found.",
+  },
+  {
+    id: "climate",
+    label: "Climate",
+    blurb: "Emissions, energy and targets for your climate disclosure.",
+  },
+  {
+    id: "cbk",
+    label: "CBK adherence",
+    blurb: "How you measure against the Central Bank of Kenya guidance.",
+  },
+  {
+    id: "stakeholders",
+    label: "Stakeholders",
+    blurb:
+      "Who has answered, and how they rate you compared with how you rate yourself.",
+  },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
-export function RespondentDashboard({ view }: { view: RespondentView }) {
-  const uid = useId();
-  const [tab, setTab] = useState<TabId>("overview");
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+const isTab = (v: unknown): v is TabId => TABS.some((t) => t.id === v);
+
+export function RespondentDashboard({
+  view,
+  signedIn = false,
+  accountLabel = null,
+  initialTab,
+  openReport = false,
+}: {
+  view: RespondentView;
+  /** Whether this browser also holds a respondent login. */
+  signedIn?: boolean;
+  /** The masked email or number they signed in with, for the foot of the sidebar. */
+  accountLabel?: string | null;
+  initialTab?: string;
+  /** Open the report dialog straight away, as when returning from the payment page. */
+  openReport?: boolean;
+}) {
+  const submitted = Boolean(view.status === "submitted" && view.score);
+  const [tab, setTab] = useState<TabId>(
+    isTab(initialTab) && submitted ? initialTab : "overview",
+  );
 
   const [refs, setRefs] = useState<Record<string, string>>(() =>
     Object.fromEntries(view.evidence.map((e) => [e.id, e.evidenceRef])),
@@ -40,11 +93,24 @@ export function RespondentDashboard({ view }: { view: RespondentView }) {
 
   const editHref = `/rmi/assessment?id=${view.id}&t=${view.token}`;
   const session: Session = useMemo(
-    () => ({ id: view.id, token: view.token, resumeUrl: editHref, emailed: true }),
+    () => ({
+      id: view.id,
+      token: view.token,
+      resumeUrl: editHref,
+      emailed: true,
+    }),
     [view.id, view.token, editHref],
   );
 
-  const documented = view.evidence.filter((e) => (refs[e.id] ?? "").trim()).length;
+  const flow = useReportAccess(
+    session,
+    { exists: view.report.exists, released: view.report.sent },
+    openReport,
+  );
+
+  const documented = view.evidence.filter((e) =>
+    (refs[e.id] ?? "").trim(),
+  ).length;
   const cbkResult = cbkScore(workspace.cbk);
 
   function changeRef(questionId: string, text: string) {
@@ -57,26 +123,17 @@ export function RespondentDashboard({ view }: { view: RespondentView }) {
     saver.saveWorkspace(next);
   }
 
-  function onTabKey(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = TABS.length - 1;
-    const to =
-      e.key === "ArrowRight"
-        ? index === last
-          ? 0
-          : index + 1
-        : e.key === "ArrowLeft"
-          ? index === 0
-            ? last
-            : index - 1
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? last
-              : null;
-    if (to === null) return;
-    e.preventDefault();
-    setTab(TABS[to].id);
-    tabRefs.current[TABS[to].id]?.focus();
+  /** Where a section lives, so a copied link or a new tab lands on it. */
+  const hrefFor = (id: string) =>
+    `/rmi/dashboard?id=${encodeURIComponent(view.id)}&t=${encodeURIComponent(view.token)}${
+      id === "overview" ? "" : `&tab=${id}`
+    }`;
+
+  function select(id: string) {
+    if (!isTab(id)) return;
+    setTab(id);
+    window.history.replaceState(null, "", hrefFor(id));
+    window.scrollTo({ top: 0 });
   }
 
   function download() {
@@ -102,7 +159,9 @@ export function RespondentDashboard({ view }: { view: RespondentView }) {
       })),
       workspace,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -111,167 +170,252 @@ export function RespondentDashboard({ view }: { view: RespondentView }) {
     URL.revokeObjectURL(url);
   }
 
-  const submitted = view.status === "submitted" && view.score;
+  const lock = !submitted;
+  const groups: NavGroup[] = [
+    {
+      label: "Assessment",
+      items: [
+        { id: "overview", label: "Overview", icon: "overview" },
+        { id: "gaps", label: "Gaps", icon: "gaps", disabled: lock },
+        {
+          id: "audit",
+          label: "Audit trail",
+          icon: "audit",
+          disabled: lock,
+          meta:
+            view.evidence.length > 0
+              ? `${documented}/${view.evidence.length}`
+              : undefined,
+        },
+      ],
+    },
+    {
+      label: "Frameworks",
+      items: [
+        {
+          id: "climate",
+          label: "Climate",
+          icon: "climate",
+          disabled: lock,
+          dot: hasClimateData(workspace),
+        },
+        {
+          id: "cbk",
+          label: "CBK adherence",
+          icon: "cbk",
+          disabled: lock,
+          meta:
+            workspace.cbk?.applies && cbkResult.score !== null
+              ? `${Math.round(cbkResult.score * 100)}%`
+              : undefined,
+        },
+      ],
+    },
+    {
+      label: "People",
+      items: [
+        {
+          id: "stakeholders",
+          label: "Stakeholders",
+          icon: "people",
+          disabled: lock,
+          meta:
+            view.stakeholders.invited > 0
+              ? `${view.stakeholders.received}/${view.stakeholders.invited}`
+              : undefined,
+        },
+      ],
+    },
+  ];
+
+  const actions: SideAction[] = [
+    {
+      kind: "link",
+      label: submitted ? "Edit my answers" : "Continue my assessment",
+      icon: "edit",
+      href: editHref,
+    },
+    ...(submitted
+      ? ([
+          {
+            kind: "button",
+            label: "Export JSON",
+            icon: "export",
+            onClick: download,
+          },
+        ] as SideAction[])
+      : []),
+  ];
+
+  const reportHint =
+    flow.phase === "done"
+      ? "Your report is ready."
+      : flow.phase === "review"
+        ? "Written, and with our team to review and stamp before release."
+        : flow.phase === "paywall"
+        ? "Your score is free. The written report is a paid step."
+        : flow.phase === "settling"
+          ? "Waiting for your payment to clear."
+          : undefined;
+
+  const account = signedIn ? (
+    <div>
+      {accountLabel && (
+        <p className="truncate px-3 pb-1 text-[0.75rem] text-bone-50/45">
+          Signed in as <span className="text-bone-50/70">{accountLabel}</span>
+        </p>
+      )}
+      <RespondentLogoutButton bare className={`${SIDEBAR_ROW} cursor-pointer`}>
+        <Icon name="logout" className="h-[1.125rem] w-[1.125rem] shrink-0" />
+        <span>Log out</span>
+      </RespondentLogoutButton>
+    </div>
+  ) : (
+    <div>
+      <p className="px-3 pb-1 text-[0.75rem] leading-snug text-bone-50/45">
+        You opened this from a link. Log in to find it again from any device.
+      </p>
+      <Link href="/rmi/login" className={SIDEBAR_ROW}>
+        <Icon name="login" className="h-[1.125rem] w-[1.125rem] shrink-0" />
+        <span>Log in</span>
+      </Link>
+    </div>
+  );
+
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   return (
-    <div>
-      <header>
-        <p className="eyebrow text-forest-900/45">Rate My Impact · Your dashboard</p>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-          <div className="min-w-0">
-            <h1 className="display text-[clamp(2rem,4.6vw,3rem)]">{view.organisation}</h1>
-            <p className="mt-3 text-[0.9375rem] text-forest-900/60">
-              <span className="font-[family-name:var(--font-serif)] tracking-wide text-forest-900">
-                {view.id}
-              </span>
-              {view.sector && ` · ${view.sector}`}
-              {view.submittedAt ? ` · submitted ${longDate(view.submittedAt)}` : " · not submitted yet"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href={editHref} variant="ghost" size="sm" arrow={false}>
-              {submitted ? "Edit my answers" : "Continue my assessment"}
-            </ButtonLink>
-            {view.report.exists && (
-              <ButtonLink
-                href={`/rmi/report?id=${view.id}&t=${view.token}`}
-                variant="ghost"
-                size="sm"
-                arrow={false}
-              >
-                Open my report
-              </ButtonLink>
+    <>
+      <DashboardShell
+        groups={groups}
+        active={tab}
+        onSelect={select}
+        hrefFor={hrefFor}
+        organisation={view.organisation}
+        reference={view.id}
+        statusLabel={submitted ? "Submitted" : "Draft"}
+        actions={actions}
+          account={account}
+        topRight={
+          <>
+            {saver.state !== "idle" && (
+              <SaveBadge state={saver.state} message={saver.message} />
             )}
             {submitted && (
-              <Button variant="ghost" size="sm" onClick={download}>
-                Export JSON
-              </Button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {!submitted ? (
-        <DraftState view={view} editHref={editHref} />
-      ) : (
-        <>
-          <div className="sticky top-14 z-20 -mx-5 mt-10 border-b border-forest-900/8 bg-bone-100 px-5 sm:-mx-8 sm:px-8">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-              <div
-                role="tablist"
-                aria-label="Dashboard sections"
-                className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none]"
+              <button
+                type="button"
+                onClick={flow.request}
+                title={reportHint}
+                className="inline-flex h-9 items-center rounded-full bg-forest-900 px-5 text-[0.875rem] font-medium text-bone-50 transition-[background-color,transform] duration-150 hover:bg-forest-800 active:scale-[0.97]"
               >
-                {TABS.map((t, i) => {
-                  const active = tab === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      ref={(el) => {
-                        tabRefs.current[t.id] = el;
-                      }}
-                      role="tab"
-                      type="button"
-                      id={`${uid}-tab-${t.id}`}
-                      aria-selected={active}
-                      aria-controls={`${uid}-panel-${t.id}`}
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => setTab(t.id)}
-                      onKeyDown={(e) => onTabKey(e, i)}
-                      className={`shrink-0 border-b-2 px-4 py-3.5 text-[0.875rem] font-medium transition-colors ${
-                        active
-                          ? "border-forest-900 text-forest-900"
-                          : "border-transparent text-forest-900/50 hover:text-forest-900/80"
-                      }`}
-                    >
-                      {t.label}
-                      {t.id === "audit" && view.evidence.length > 0 && (
-                        <span className="ml-2 text-[0.75rem] font-normal tabular-nums text-forest-900/40">
-                          {documented}/{view.evidence.length}
-                        </span>
-                      )}
-                      {t.id === "climate" && hasClimateData(workspace) && (
-                        <span aria-hidden className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-lime-500" />
-                      )}
-                      {t.id === "cbk" && workspace.cbk?.applies && cbkResult.score !== null && (
-                        <span className="ml-2 text-[0.75rem] font-normal tabular-nums text-forest-900/40">
-                          {Math.round(cbkResult.score * 100)}%
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              {saver.state !== "idle" && (
-                <div className="hidden shrink-0 sm:block">
-                  <SaveBadge state={saver.state} message={saver.message} />
-                </div>
-              )}
-            </div>
-          </div>
+                {reportLabel(flow)}
+              </button>
+            )}
+          </>
+        }
+      >
+        <header>
+          <h1 className="display text-[clamp(1.75rem,3.6vw,2.5rem)]">
+            {submitted ? current.label : "Your dashboard"}
+          </h1>
+          <p className="mt-2 max-w-[62ch] text-[0.9375rem] leading-relaxed text-forest-900/60">
+            {submitted
+              ? current.blurb
+              : "Submit your assessment to unlock your score and the rest of this dashboard."}
+            {view.sector && ` ${view.sector}.`}
+            {view.submittedAt
+              ? ` Submitted ${longDate(view.submittedAt)}.`
+              : ""}
+          </p>
+        </header>
 
-          {saver.state === "error" && saver.message && (
-            <p
-              role="alert"
-              className="mt-6 rounded-2xl border border-clay-400/30 bg-clay-400/8 p-4 text-[0.875rem] text-clay-500"
-            >
-              {saver.message}
-            </p>
-          )}
-
-          <div
-            role="tabpanel"
-            id={`${uid}-panel-${tab}`}
-            aria-labelledby={`${uid}-tab-${tab}`}
-            tabIndex={0}
-            className="mt-8 focus:outline-none"
+        {saver.state === "error" && saver.message && (
+          <p
+            role="alert"
+            className="mt-6 rounded-2xl border border-clay-400/30 bg-clay-400/8 p-4 text-[0.875rem] text-clay-500"
           >
+            {saver.message}
+          </p>
+        )}
+
+        {!submitted ? (
+          <DraftState view={view} editHref={editHref} />
+        ) : (
+          <div className="mt-8 focus:outline-none">
             {tab === "overview" && (
               <OverviewTab
                 view={view}
                 score={view.score!}
                 documented={documented}
                 workspace={workspace}
-                onCountry={(country) => changeWorkspace({ ...workspace, country })}
-                onOpenTab={setTab}
+                onCountry={(country) =>
+                  changeWorkspace({ ...workspace, country })
+                }
+                onOpenTab={(id) => select(id)}
               />
             )}
             {tab === "gaps" && <GapsTab view={view} />}
             {tab === "audit" && (
-              <AuditTab view={view} refs={refs} onRef={changeRef} onCommit={() => void saver.flush()} />
+              <AuditTab
+                view={view}
+                refs={refs}
+                onRef={changeRef}
+                onCommit={() => void saver.flush()}
+              />
             )}
-            {tab === "climate" && <ClimateTab workspace={workspace} onChange={changeWorkspace} />}
+            {tab === "climate" && (
+              <ClimateTab workspace={workspace} onChange={changeWorkspace} />
+            )}
             {tab === "cbk" && (
               <CbkTab
                 workspace={workspace}
                 sector={view.sector}
                 onChange={changeWorkspace}
                 onCommit={() => void saver.flush()}
-                onOpenTab={setTab}
+                onOpenTab={(id) => select(id)}
               />
             )}
-            {tab === "stakeholders" && <StakeholdersTab view={view} session={session} />}
+            {tab === "stakeholders" && (
+              <StakeholdersTab view={view} session={session} />
+            )}
           </div>
-        </>
+        )}
+      </DashboardShell>
+      {submitted && (
+        <ReportDialog
+          flow={flow}
+          session={session}
+          stakeholders={{
+            invited: view.stakeholders.invited,
+            received: view.stakeholders.received,
+          }}
+        />
       )}
-    </div>
+    </>
   );
 }
 
 /** Before the first submission there is no score to show, only how far along they are. */
-function DraftState({ view, editHref }: { view: RespondentView; editHref: string }) {
+function DraftState({
+  view,
+  editHref,
+}: {
+  view: RespondentView;
+  editHref: string;
+}) {
   const pct = view.total ? Math.round((view.answered / view.total) * 100) : 0;
   return (
-    <div className="mt-10">
+    <div className="mt-8">
       <Panel className="sm:p-9">
         <p className="eyebrow text-forest-900/45">Almost there</p>
         <h2 className="display mt-2 text-[clamp(1.5rem,3vw,2.15rem)]">
           Submit your assessment to unlock your dashboard
         </h2>
         <p className="mt-3 max-w-[58ch] text-[0.9375rem] leading-relaxed text-forest-900/65">
-          Your score, gaps, audit trail and stakeholder view all build on your answers. You have
-          answered {view.answered} of {view.total}. Anything left open counts as a no, so there is no
-          need to be perfect before you submit, and you can come back and edit afterwards.
+          Your score, gaps, audit trail and stakeholder view all build on your
+          answers. You have answered {view.answered} of {view.total}. Anything
+          left open counts as a no, so there is no need to be perfect before you
+          submit, and you can come back and edit afterwards.
         </p>
 
         <div className="mt-7 max-w-md">
@@ -294,7 +438,9 @@ function DraftState({ view, editHref }: { view: RespondentView; editHref: string
 
         <div className="mt-8">
           <ButtonLink href={editHref} size="lg">
-            {view.answered > 0 ? "Continue my assessment" : "Start my assessment"}
+            {view.answered > 0
+              ? "Continue my assessment"
+              : "Start my assessment"}
           </ButtonLink>
         </div>
       </Panel>

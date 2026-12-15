@@ -5,6 +5,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { companyQuery } from "@/lib/rmi/link-company";
 import { questionsFor, type Question } from "@/lib/rmi/questions";
 import type { Answers } from "@/lib/rmi/scoring";
+import type { Consolidation, Footprint, Materiality, SasbIndustry } from "@/lib/rmi/workspace";
 
 export type Profile = {
   organisation: string;
@@ -12,6 +13,14 @@ export type Profile = {
   email: string;
   role: string;
   sector: string;
+  phone?: string;
+  /** Entity details that shape the results. Client assessments only. */
+  country?: string;
+  footprint?: Footprint;
+  additionalCountries?: string[];
+  materiality?: Materiality;
+  sasb?: SasbIndustry;
+  consolidation?: Consolidation;
 };
 
 export type Session = {
@@ -65,16 +74,33 @@ export function useAssessment(
   storageKey: string,
   /** Resume target from the emailed link, if the page was opened with one. */
   resumeWith?: { id: string; token: string },
+  /** What is already known about the person, such as the contact they signed in with. */
+  prefill?: Partial<Profile>,
+  /** The contact that signed them in. It is always taken from `prefill`, whatever a saved draft says. */
+  lockContact?: "email" | "phone",
 ) {
   const questions = useMemo(() => questionsFor(audience), [audience]);
   const hydrated = useHydrated();
   const serverBacked = audience === "client";
 
   const [saved] = useState(() => readSaved(storageKey));
-  const [profile, setProfile] = useState<Profile>(() => ({
-    ...EMPTY_PROFILE,
-    ...(readSaved(storageKey)?.profile ?? {}),
-  }));
+  const [profile, setProfileState] = useState<Profile>(() => {
+    const kept = readSaved(storageKey)?.profile ?? {};
+    // A saved draft wins, but a field it left blank takes what is already known.
+    const known = Object.fromEntries(
+      Object.entries(prefill ?? {}).filter(
+        ([k]) => !String((kept as Record<string, unknown>)[k] ?? "").trim(),
+      ),
+    );
+    const locked = lockContact && prefill?.[lockContact] ? { [lockContact]: prefill[lockContact] } : {};
+    return { ...EMPTY_PROFILE, ...kept, ...known, ...locked };
+  });
+  // A pre-filled form is not the start of an assessment until the person does something with it.
+  const [touched, setTouched] = useState(false);
+  const setProfile = useCallback((next: Profile) => {
+    setTouched(true);
+    setProfileState(next);
+  }, []);
   const [answers, setAnswers] = useState<Answers>(() => readSaved(storageKey)?.answers ?? {});
   const [session, setSession] = useState<Session | null>(
     () => readSaved(storageKey)?.session ?? null,
@@ -127,7 +153,7 @@ export function useAssessment(
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error ?? "We could not open that assessment.");
         if (cancelled) return;
-        setProfile({ ...EMPTY_PROFILE, ...data.profile });
+        setProfileState({ ...EMPTY_PROFILE, ...data.profile });
         setAnswers(data.answers ?? {});
         // They arrived on an emailed link, so delivery plainly works.
         setSession({ id: data.id, token: data.token, resumeUrl: data.resumeUrl, emailed: true });
@@ -197,8 +223,10 @@ export function useAssessment(
   useEffect(() => {
     if (!hydrated || !serverBacked || session || resuming) return;
     if (!profileReady) return;
+    // Pre-filled details alone do not open a record, or every visit would leave an empty draft behind.
+    if (!touched && Object.keys(answers).length === 0) return;
     void ensureSession();
-  }, [hydrated, serverBacked, session, resuming, profileReady, ensureSession]);
+  }, [hydrated, serverBacked, session, resuming, profileReady, touched, answers, ensureSession]);
 
   // Push changes up, coalesced so typing does not fire a request per keystroke.
   useEffect(() => {

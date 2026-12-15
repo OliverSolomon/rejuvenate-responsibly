@@ -12,6 +12,14 @@ import { renderMarkdown } from "@/lib/rmi/markdown";
 import { daysUntilExpiry, reportExpired, reportExpiry } from "@/lib/rmi/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stat } from "@/components/dashboard/stat";
+import { roadmapFor } from "@/lib/rmi/roadmap";
+import {
+  CONSOLIDATION_OPTIONS,
+  FOOTPRINT_OPTIONS,
+  MATERIALITY_OPTIONS,
+  SASB_OPTIONS,
+  hasClimateData,
+} from "@/lib/rmi/workspace";
 import { PerceptionChart } from "@/components/dashboard/charts";
 import {
   PaymentBadge,
@@ -42,6 +50,14 @@ export default async function OrganisationPage({ params }: PageProps<"/dashboard
   const expiresAt = reportExpiry(report);
   const expired = reportExpired(report);
   const daysLeft = daysUntilExpiry(report);
+  const workspace = assessment.workspace ?? {};
+  const country = roadmapFor(workspace.country);
+  const footprint = FOOTPRINT_OPTIONS.find((o) => o.value === workspace.footprint);
+  const sasb = SASB_OPTIONS.find((o) => o.value === workspace.sasb);
+  const materiality = MATERIALITY_OPTIONS.find((o) => o.value === workspace.materiality);
+  const consolidation = CONSOLIDATION_OPTIONS.find((o) => o.value === workspace.consolidation);
+  const others = (workspace.additionalCountries ?? []).map((c) => roadmapFor(c)?.name ?? c);
+  const evidenceCount = Object.values(assessment.answers).filter((a) => a.evidenceRef).length;
   const everyoneIn = row.invited > 0 && row.responded === row.invited;
 
   const failed = parties.filter((p) => p.undelivered);
@@ -70,6 +86,7 @@ export default async function OrganisationPage({ params }: PageProps<"/dashboard
           <h1 className="display text-[clamp(1.625rem,3.2vw,2.25rem)]">{row.organisation}</h1>
           <p className="mt-2 text-[0.875rem] text-forest-900/60">
             {row.id} · {row.contactName || "No contact name"} · {row.email}
+            {row.phone ? ` · ${row.phone}` : ""}
           </p>
           <p className="mt-1 text-[0.875rem] text-forest-900/60">
             {row.sector || "Sector not given"} · Started {formatDate(row.createdAt)}
@@ -117,6 +134,46 @@ export default async function OrganisationPage({ params }: PageProps<"/dashboard
           />
         </div>
       )}
+
+      {/* The entity, as the client described it and kept it on their dashboard */}
+      <Card className="mt-8">
+        <CardHeader>
+          <CardTitle>Entity profile</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-8 gap-y-4 text-[0.875rem] sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["Reports in", country ? `${country.name} (${country.regulator})` : "Not given"],
+              [
+                "Operates",
+                footprint
+                  ? `${footprint.label}${others.length ? `: also ${others.join(", ")}` : ""}`
+                  : "Not given",
+              ],
+              ["Industry (SASB)", sasb?.label ?? "Not given"],
+              ["Weighed as", materiality?.label ?? "Not given"],
+              ["GHG consolidation", consolidation?.label ?? "Not given"],
+              ["Mobile", row.phone || "Not given"],
+              [
+                "Evidence references",
+                `${evidenceCount} logged on the dashboard`,
+              ],
+              ["Climate figures", hasClimateData(workspace) ? "Entered" : "None yet"],
+              ["CBK adherence", workspace.cbk ? "Started" : "None yet"],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-[0.75rem] uppercase tracking-wide text-forest-900/45">{label}</dt>
+                <dd className="mt-1 text-forest-900/80">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {country && (
+            <p className="mt-5 max-w-[80ch] text-[0.8125rem] leading-relaxed text-forest-900/55">
+              {country.timeline} {country.assurance}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Parties involved */}
       <Card className="mt-8">
