@@ -1,12 +1,18 @@
 import "server-only";
 
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { authMode } from "@/lib/auth/mode";
+import { hashPassword as hashPasswordFor } from "@/lib/auth/hash";
+import { makeToken, setPassword } from "@/lib/auth/neon";
 import type { TeamRole } from "@/utils/supabase/server";
+import { PG_UNIQUE_VIOLATION, neonConfigured, pgCode, query } from "./pg";
 
 /**
  * The people who can use the dashboard.
  *
- * Everything here goes through the service role, for two reasons: creating an
+ * On Neon an account is a row of rmi_admins and nothing else (see
+ * lib/auth/neon.ts), so most of what follows is a query. On Supabase an account
+ * is a Supabase Auth user plus that row, and everything goes through the service role, for two reasons: creating an
  * account and setting a password are admin API calls that the browser key
  * cannot make, and the sign-in dates come from `auth.users`, which is not
  * reachable through row level security at all.
@@ -69,7 +75,11 @@ export const PASSWORD_MIN = 10;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** True when accounts live in our own database rather than Supabase Auth. */
+const neon = () => authMode() === "neon";
+
 export function teamConfigured(): boolean {
+  if (neon()) return neonConfigured();
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
@@ -143,6 +153,33 @@ export function assertCanRemove(team: TeamMember[], id: string, actorId: string)
   }
 }
 
+/** Change columns on a team row, on whichever database holds the team. */
+async function patchAdmin(id: string, fields: Record<string, unknown>): Promise<string | null> {
+  if (neon()) {
+    const cols = Object.keys(fields);
+    try {
+      await query(
+        `update rmi_admins set ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} where id = $1`,
+        [id, ...cols.map((c) => fields[c])],
+      );
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "unknown";
+    }
+  }
+  const { error } = await admin().from("rmi_admins").update(fields).eq("id", id);
+  return error ? error.message : null;
+}
+
+async function companyExists(id: string): Promise<boolean> {
+  if (neon()) {
+    const { rowCount } = await query("select 1 from rmi_companies where id = $1", [id]);
+    return rowCount > 0;
+  }
+  const { data } = await admin().from("rmi_companies").select("id").eq("id", id).maybeSingle();
+  return Boolean(data);
+}
+
 /** A role from the database or a request, with anything unrecognised read as the least privileged. */
 function asRole(value: unknown): TeamRole {
   return value === "super" || value === "owner" || value === "admin" ? value : "member";
@@ -208,8 +245,58 @@ async function authUsers(): Promise<Map<string, User>> {
   return new Map(data.users.map((u) => [u.id, u]));
 }
 
+type NeonAdminRow = AdminRow & {
+  last_sign_in_at: string | null;
+  email_confirmed_at: string | null;
+};
+
+async function listTeamNeon(view: TeamView): Promise<TeamMember[]> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  // Filtered in the query rather than after the rows arrive, so another
+  // company's team never reaches this process at all.
+  if (view.companyId !== null) {
+    params.push(view.companyId);
+    where.push(`company_id = $${params.length}`);
+  }
+  if (!view.includeSuper) where.push("role <> 'super'");
+
+  let rows: NeonAdminRow[];
+  try {
+    ({ rows } = await query<NeonAdminRow>(
+      `select id, email, full_name, role, company_id, created_at, invited_by, invited_at,
+              last_sign_in_at, email_confirmed_at
+         from rmi_admins
+         ${where.length ? `where ${where.join(" and ")}` : ""}
+        order by created_at asc`,
+      params,
+    ));
+  } catch (error) {
+    throw new TeamError(
+      `The team could not be read: ${error instanceof Error ? error.message : "unknown"}`,
+      502,
+    );
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    email: row.email,
+    companyId: row.company_id ?? "default",
+    name: row.full_name,
+    role: asRole(row.role),
+    addedAt: row.created_at,
+    invitedBy: row.invited_by,
+    invitedAt: row.invited_at,
+    lastSignInAt: row.last_sign_in_at,
+    signedIn: Boolean(row.last_sign_in_at),
+    confirmed: Boolean(row.email_confirmed_at),
+  }));
+}
+
 export async function listTeam(view: TeamView): Promise<TeamMember[]> {
-  let query = admin()
+  if (neon()) return listTeamNeon(view);
+
+  let builder = admin()
     .from("rmi_admins")
     .select("id, email, full_name, role, company_id, created_at, invited_by, invited_at")
     .order("created_at", { ascending: true });
@@ -217,10 +304,10 @@ export async function listTeam(view: TeamView): Promise<TeamMember[]> {
   // A super admin in the global view sees everyone. Anyone else sees one
   // company, and the filter happens here rather than after the rows arrive so
   // another company's team never reaches this process at all.
-  if (view.companyId !== null) query = query.eq("company_id", view.companyId);
-  if (!view.includeSuper) query = query.neq("role", "super");
+  if (view.companyId !== null) builder = builder.eq("company_id", view.companyId);
+  if (!view.includeSuper) builder = builder.neq("role", "super");
 
-  const [{ data, error }, accounts] = await Promise.all([query, authUsers()]);
+  const [{ data, error }, accounts] = await Promise.all([builder, authUsers()]);
   if (error) throw new TeamError(`The team could not be read: ${error.message}`, 502);
 
   return (data as AdminRow[]).map((row) => {
@@ -299,6 +386,40 @@ export async function addMember(input: {
     throw new TeamError("That email already has access to the dashboard.", 409);
   }
 
+  if (neon()) {
+    const id = crypto.randomUUID();
+    try {
+      await query(
+        `insert into rmi_admins
+           (id, email, full_name, role, company_id, invited_by, invited_at, password_hash, email_confirmed_at)
+         values ($1, $2, $3, $4, $5, $6, now(), $7, $8)`,
+        [
+          id,
+          email,
+          fullName,
+          role,
+          companyId,
+          input.by,
+          password ? await hashPasswordFor(password) : null,
+          password ? new Date().toISOString() : null,
+        ],
+      );
+    } catch (error) {
+      if (pgCode(error) === PG_UNIQUE_VIOLATION) {
+        throw new TeamError("That email already has access to the dashboard.", 409);
+      }
+      throw new TeamError(
+        `They could not be added to the team: ${error instanceof Error ? error.message : "unknown"}`,
+        502,
+      );
+    }
+    // With a password the account is ready; without one a single-use link is returned to send.
+    const invitation: Invitation | null = password
+      ? null
+      : { email, tokenHash: await makeToken(id, "invite"), type: "invite" };
+    return { member: await member(id, view), invitation };
+  }
+
   const account = await accountFor(email);
   let userId = account?.id;
   let invitation: Invitation | null = null;
@@ -357,6 +478,10 @@ export async function makeInvitation(id: string, view: TeamView): Promise<Invita
   const target = await member(id, view);
   const type: Invitation["type"] = target.confirmed ? "recovery" : "invite";
 
+  if (neon()) {
+    return { email: target.email, tokenHash: await makeToken(target.id, type), type };
+  }
+
   const { data, error } = await admin().auth.admin.generateLink({
     type,
     email: target.email,
@@ -380,6 +505,11 @@ export async function setMemberPassword(
 ): Promise<TeamMember> {
   const target = await member(id, view);
   const checked = checkPassword(password);
+
+  if (neon()) {
+    await setPassword(target.id, checked);
+    return member(id, view);
+  }
 
   const { error } = await admin().auth.admin.updateUserById(target.id, {
     password: checked,
@@ -411,8 +541,8 @@ export async function changeRole(
   const patch: { role: TeamRole; company_id?: string } =
     role === "super" ? { role, company_id: "default" } : { role };
 
-  const { error } = await admin().from("rmi_admins").update(patch).eq("id", id);
-  if (error) throw new TeamError(`The role could not be changed: ${error.message}`, 502);
+  const failure = await patchAdmin(id, patch);
+  if (failure) throw new TeamError(`The role could not be changed: ${failure}`, 502);
   return member(id, view);
 }
 
@@ -432,11 +562,10 @@ export async function changeCompany(
   if (typeof companyId !== "string" || !companyId.trim()) {
     throw new TeamError("Say which company.", 400);
   }
-  const { data } = await admin().from("rmi_companies").select("id").eq("id", companyId).maybeSingle();
-  if (!data) throw new TeamError("That company does not exist.", 404);
+  if (!(await companyExists(companyId))) throw new TeamError("That company does not exist.", 404);
 
-  const { error } = await admin().from("rmi_admins").update({ company_id: companyId }).eq("id", id);
-  if (error) throw new TeamError(`They could not be moved: ${error.message}`, 502);
+  const failure = await patchAdmin(id, { company_id: companyId });
+  if (failure) throw new TeamError(`They could not be moved: ${failure}`, 502);
   return member(id, view);
 }
 
@@ -448,8 +577,8 @@ export async function updateName(
   const name =
     typeof fullName === "string" && fullName.trim() ? fullName.trim().slice(0, 120) : null;
   await member(id, view);
-  const { error } = await admin().from("rmi_admins").update({ full_name: name }).eq("id", id);
-  if (error) throw new TeamError(`The name could not be changed: ${error.message}`, 502);
+  const failure = await patchAdmin(id, { full_name: name });
+  if (failure) throw new TeamError(`The name could not be changed: ${failure}`, 502);
   return member(id, view);
 }
 
@@ -467,6 +596,19 @@ export async function updateName(
  */
 export async function removeMember(id: string, actorId: string, view: TeamView): Promise<void> {
   assertCanRemove(await listTeam(view), id, actorId);
+
+  if (neon()) {
+    try {
+      // Their sessions go with them (on delete cascade), so access ends at once.
+      await query("delete from rmi_admins where id = $1", [id]);
+    } catch (error) {
+      throw new TeamError(
+        `They could not be removed: ${error instanceof Error ? error.message : "unknown"}`,
+        502,
+      );
+    }
+    return;
+  }
 
   const { error } = await admin().from("rmi_admins").delete().eq("id", id);
   if (error) throw new TeamError(`They could not be removed: ${error.message}`, 502);
@@ -497,12 +639,22 @@ export type Visit = {
 export async function recordVisit(userId: string, signedInAt: string | null): Promise<Visit> {
   if (!teamConfigured()) return { catchupSince: null };
   try {
-    const { data, error } = await admin()
-      .from("rmi_admins")
-      .select("last_seen_at, catchup_since")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error || !data) return { catchupSince: null };
+    let data: { last_seen_at: string | null; catchup_since: string | null } | null;
+    if (neon()) {
+      const r = await query<{ last_seen_at: string | null; catchup_since: string | null }>(
+        "select last_seen_at, catchup_since from rmi_admins where id = $1",
+        [userId],
+      );
+      data = r.rows[0] ?? null;
+    } else {
+      const r = await admin()
+        .from("rmi_admins")
+        .select("last_seen_at, catchup_since")
+        .eq("id", userId)
+        .maybeSingle();
+      data = r.error ? null : (r.data as typeof data);
+    }
+    if (!data) return { catchupSince: null };
 
     const seen = (data.last_seen_at as string | null) ?? null;
     const stored = (data.catchup_since as string | null) ?? null;
@@ -516,10 +668,7 @@ export async function recordVisit(userId: string, signedInAt: string | null): Pr
       return { catchupSince: catchup };
     }
 
-    await admin()
-      .from("rmi_admins")
-      .update({ last_seen_at: new Date(now).toISOString(), catchup_since: catchup })
-      .eq("id", userId);
+    await patchAdmin(userId, { last_seen_at: new Date(now).toISOString(), catchup_since: catchup });
     return { catchupSince: catchup };
   } catch {
     return { catchupSince: null };

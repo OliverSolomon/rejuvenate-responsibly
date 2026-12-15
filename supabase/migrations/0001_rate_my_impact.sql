@@ -185,6 +185,11 @@ create table if not exists public.rmi_assessments (
   -- Null means they did not add one, which is the normal case.
   client_logo         text,
 
+  -- What the respondent keeps on their own dashboard besides the answers: the
+  -- country they report in and their climate figures. One JSON object, so a new
+  -- field never needs a new column.
+  workspace           jsonb not null default '{}'::jsonb,
+
   -- Rows loaded from the dashboard's sample data panel. Lets that panel remove
   -- its own rows and nothing else.
   sample              boolean not null default false,
@@ -438,6 +443,7 @@ end $$;
 alter table public.rmi_assessments
   add column if not exists payment_updated_at timestamptz,
   add column if not exists client_logo text,
+  add column if not exists workspace jsonb not null default '{}'::jsonb,
   add column if not exists sample boolean not null default false;
 
 alter table public.rmi_shares

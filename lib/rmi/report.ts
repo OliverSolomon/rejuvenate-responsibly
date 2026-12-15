@@ -1,3 +1,4 @@
+import { consolidateStakeholders } from "./consolidate";
 import { humanize } from "./humanizer";
 import { chat, OpenRouterError, type ChatMessage } from "./openrouter";
 import { SECTIONS, questionsFor } from "./questions";
@@ -46,21 +47,8 @@ function stakeholderDigest(responses: StakeholderResponse[]): string {
   if (responses.length === 0) {
     return "No stakeholder responses were returned. Say so plainly in the report and treat the self-assessment as unverified.";
   }
-  const consolidated: Answers = {};
-  const tally = new Map<string, { yes: number; total: number }>();
-  for (const r of responses) {
-    for (const [qid, a] of Object.entries(r.answers)) {
-      if (a.base == null) continue;
-      const row = tally.get(qid) ?? { yes: 0, total: 0 };
-      row.total += 1;
-      if (a.base) row.yes += 1;
-      tally.set(qid, row);
-    }
-  }
   // Majority view across the stakeholders, so the gap comparison is like for like.
-  for (const [qid, row] of tally) {
-    consolidated[qid] = { base: row.yes * 2 >= row.total, followUp: null };
-  }
+  const consolidated = consolidateStakeholders(responses);
 
   const scored = scoreAssessment(consolidated, "stakeholder");
   const lines = scored.sections
@@ -97,21 +85,7 @@ export function buildMessages(
 
   let gapNote = "";
   if (stakeholders.length > 0) {
-    const consolidated: Answers = {};
-    const tally = new Map<string, { yes: number; total: number }>();
-    for (const r of stakeholders) {
-      for (const [qid, a] of Object.entries(r.answers)) {
-        if (a.base == null) continue;
-        const row = tally.get(qid) ?? { yes: 0, total: 0 };
-        row.total += 1;
-        if (a.base) row.yes += 1;
-        tally.set(qid, row);
-      }
-    }
-    for (const [qid, row] of tally) {
-      consolidated[qid] = { base: row.yes * 2 >= row.total, followUp: null };
-    }
-    const theirs = scoreAssessment(consolidated, "stakeholder");
+    const theirs = scoreAssessment(consolidateStakeholders(stakeholders), "stakeholder");
     gapNote = perceptionGap(scored, theirs)
       .map(
         (g) =>

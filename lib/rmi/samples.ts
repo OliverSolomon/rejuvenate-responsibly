@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { consolidateStakeholders } from "./consolidate";
 import { questionsFor, SECTIONS, SECTION_ORDER } from "./questions";
 import { scoreAssessment, type Answers } from "./scoring";
 import type {
@@ -582,22 +583,10 @@ export function buildSamples(
     if (c.report !== "none") {
       // Same majority rule the real report prompt uses, so the sample's numbers
       // agree with what generation would compute for these answers.
-      const tally = new Map<string, { yes: number; total: number }>();
-      for (const r of answered) {
-        for (const [qid, a] of Object.entries(r.answers)) {
-          if (a.base == null) continue;
-          const row = tally.get(qid) ?? { yes: 0, total: 0 };
-          row.total += 1;
-          if (a.base) row.yes += 1;
-          tally.set(qid, row);
-        }
-      }
-      const consolidated: Answers = {};
-      for (const [qid, row] of tally) {
-        consolidated[qid] = { base: row.yes * 2 >= row.total, followUp: null };
-      }
       const consensus =
-        answered.length > 0 ? scoreAssessment(consolidated, "stakeholder").overall : null;
+        answered.length > 0
+          ? scoreAssessment(consolidateStakeholders(answered), "stakeholder").overall
+          : null;
 
       const generatedAt = new Date(
         Math.min(now.getTime(), (invitedAt ?? created).getTime() + 6 * DAY),

@@ -15,9 +15,16 @@ const MIN = 10;
  * get here, and reachable afterwards by anyone who wants to change theirs. The
  * change goes straight to Supabase as the signed-in person: nothing passes
  * through the application, so no route of ours ever sees a password being set
- * by its owner.
+ * by its owner. On Neon there is no such service, so it goes to our own route,
+ * which hashes it on arrival and keeps nothing else.
  */
-export function SetPasswordForm({ firstTime }: { firstTime: boolean }) {
+export function SetPasswordForm({
+  firstTime,
+  mode = "supabase",
+}: {
+  firstTime: boolean;
+  mode?: "neon" | "supabase";
+}) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -34,8 +41,18 @@ export function SetPasswordForm({ firstTime }: { firstTime: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const { error: authError } = await createClient().auth.updateUser({ password });
-      if (authError) throw authError;
+      if (mode === "neon") {
+        const res = await fetch("/api/auth/password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(data.error ?? "The password was not accepted.");
+      } else {
+        const { error: authError } = await createClient().auth.updateUser({ password });
+        if (authError) throw authError;
+      }
       setDone(true);
       router.refresh();
     } catch (err) {

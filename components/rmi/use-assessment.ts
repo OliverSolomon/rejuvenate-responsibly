@@ -231,16 +231,22 @@ export function useAssessment(
   );
 
   const setBase = useCallback((q: Question, value: boolean) => {
+    // Spread what was there so a document reference logged on the dashboard
+    // survives the form saving its answers again.
     setAnswers((prev) => ({
       ...prev,
-      [q.id]: { base: value, followUp: value ? (prev[q.id]?.followUp ?? null) : null },
+      [q.id]: {
+        ...prev[q.id],
+        base: value,
+        followUp: value ? (prev[q.id]?.followUp ?? null) : null,
+      },
     }));
   }, []);
 
   const setFollowUp = useCallback((q: Question, value: boolean) => {
     setAnswers((prev) => ({
       ...prev,
-      [q.id]: { base: prev[q.id]?.base ?? true, followUp: value },
+      [q.id]: { ...prev[q.id], base: prev[q.id]?.base ?? true, followUp: value },
     }));
   }, []);
 

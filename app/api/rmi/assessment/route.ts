@@ -9,7 +9,7 @@ import {
   type Profile,
 } from "@/lib/rmi/store";
 import { assessmentAccessEmail, send } from "@/lib/rmi/mailer";
-import { siteUrl } from "@/lib/rmi/urls";
+import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
 import type { Answers } from "@/lib/rmi/scoring";
 
 export const runtime = "nodejs";
@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       organisation: created.profile.organisation,
       code: created.id,
       link: resumeUrl,
+      dashboardLink: dashboardUrl(created.id, created.token),
     }),
   }).catch(() => ({ ok: false, queued: false }));
 

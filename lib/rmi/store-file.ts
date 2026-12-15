@@ -17,6 +17,7 @@ import {
   type StakeholderResponse,
   type StoredSettings,
 } from "./store-types";
+import type { Workspace } from "./workspace";
 
 /**
  * File backed storage: one JSON file. It is the fallback when Supabase is not
@@ -170,6 +171,21 @@ export async function clearAnswers(id: string, token: string): Promise<boolean> 
     found.report = null;
     found.updatedAt = new Date().toISOString();
     return true;
+  });
+}
+
+/** Replaces the respondent's dashboard workspace. The token is what authorises it. */
+export async function setWorkspace(
+  id: string,
+  token: string,
+  workspace: Workspace,
+): Promise<Assessment | undefined> {
+  return transact((db) => {
+    const found = db.assessments.find((x) => x.id === id && x.token === token);
+    if (!found) return undefined;
+    found.workspace = { ...workspace, updatedAt: new Date().toISOString() };
+    found.updatedAt = new Date().toISOString();
+    return found;
   });
 }
 

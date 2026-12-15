@@ -20,7 +20,14 @@ const RELATIONSHIPS = [
 ];
 
 /** Shown once the assessment is in: hand it to the people on the outside. */
-export function ShareStep({ session }: { session: Session | null }) {
+export function ShareStep({
+  session,
+  onSent,
+}: {
+  session: Session | null;
+  /** Called once the invitations have gone out, so a page showing who was invited can refresh. */
+  onSent?: () => void;
+}) {
   const [rows, setRows] = useState<Row[]>([{ ...EMPTY }, { ...EMPTY }, { ...EMPTY }]);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +53,7 @@ export function ShareStep({ session }: { session: Session | null }) {
       if (!res.ok) throw new Error(data?.error ?? "Something went wrong.");
       setLinks(data.links ?? []);
       setState("sent");
+      onSent?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setState("idle");

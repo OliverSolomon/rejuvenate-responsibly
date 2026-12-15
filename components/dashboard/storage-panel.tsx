@@ -15,7 +15,7 @@ export function StoragePanel({
   counts,
   legacy,
 }: {
-  backend: "supabase" | "file";
+  backend: "neon" | "supabase" | "file";
   schemaReady: boolean;
   problem: string | null;
   counts: { assessments: number; responses: number } | null;
@@ -50,17 +50,17 @@ export function StoragePanel({
     <section className="rounded-card border border-forest-900/10 bg-bone-50 p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="display text-[1.375rem]">Storage</h2>
-        <Badge tone={backend === "supabase" && schemaReady ? "good" : "pending"}>
-          {backend === "supabase" ? "Supabase" : "Local file"}
+        <Badge tone={backend !== "file" && schemaReady ? "good" : "pending"}>
+          {backend === "neon" ? "Neon" : backend === "supabase" ? "Supabase" : "Local file"}
         </Badge>
       </div>
 
       {backend === "file" ? (
         <p className="mt-3 max-w-[64ch] text-[0.875rem] leading-relaxed text-forest-900/65">
           Submissions are being written to a file on this machine. Set{" "}
-          <code>SUPABASE_SERVICE_ROLE_KEY</code> on the server (Supabase dashboard, Project
-          settings, API) and restart to store them in Supabase instead. That key bypasses row level
-          security, so it belongs in the server environment only.
+          <code>NEON_DATABASE_URL</code> on the server (Neon console, Connect) and restart to store
+          them in Neon instead, or <code>SUPABASE_SERVICE_ROLE_KEY</code> to use Supabase. Both
+          are secrets and belong in the server environment only.
         </p>
       ) : !schemaReady ? (
         <p className="mt-3 max-w-[64ch] rounded-2xl border border-clay-400/30 bg-clay-400/8 p-4 text-[0.875rem] leading-relaxed text-clay-500">

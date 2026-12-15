@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAssessment, normaliseCode } from "@/lib/rmi/store";
 import { assessmentAccessEmail, send } from "@/lib/rmi/mailer";
-import { siteUrl } from "@/lib/rmi/urls";
+import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
 
 export const runtime = "nodejs";
 
@@ -31,6 +31,7 @@ export async function POST(request: Request) {
         organisation: found.profile.organisation,
         code: found.id,
         link: `${siteUrl()}/rmi/assessment?id=${found.id}&t=${found.token}`,
+        dashboardLink: dashboardUrl(found.id, found.token),
       }),
     }).catch(() => undefined);
   }

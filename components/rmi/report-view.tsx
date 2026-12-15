@@ -102,6 +102,16 @@ export function ReportView({ id, token }: { id?: string; token?: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {id && token && (
+              <ButtonLink
+                href={`/rmi/dashboard?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`}
+                variant="ghost"
+                size="sm"
+                arrow={false}
+              >
+                Dashboard
+              </ButtonLink>
+            )}
             {report.hasPdf && id && token && (
               <ButtonLink
                 href={`/api/rmi/report/pdf?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`}

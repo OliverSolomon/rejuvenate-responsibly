@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { EmailKind } from "./email-kinds";
 import type { Answers } from "./scoring";
+import type { Workspace } from "./workspace";
 
 /**
  * Shapes and pure helpers shared by every storage backend (store-file.ts and
@@ -298,6 +299,11 @@ export type Assessment = {
    * in file storage. Absent when they did not add one, which is normal.
    */
   clientLogo?: string;
+  /**
+   * What the respondent keeps on their own dashboard: their country and the
+   * climate figures. Absent until they save something there.
+   */
+  workspace?: Workspace;
   /** Loaded from the dashboard's sample data panel. Safe to remove in one go. */
   sample?: true;
 };

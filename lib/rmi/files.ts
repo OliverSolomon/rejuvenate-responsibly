@@ -3,14 +3,16 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { query } from "./pg";
 import { storageBackend } from "./storage-config";
 
 /**
  * Uploaded files: logos, stamps, the template document, issued PDFs.
  *
  * This is deliberately separate from the data store. It follows the same shape
- * though: Supabase Storage when Supabase is the backend, a directory on disk
- * otherwise, so local development works with nothing configured.
+ * though: a table in Neon when Neon is the backend, Supabase Storage when
+ * Supabase is, a directory on disk otherwise, so local development works with
+ * nothing configured.
  *
  * Nothing here is reachable by URL. The bucket is private and the application
  * serves bytes through its own routes, which is what lets an expired report be
@@ -148,6 +150,18 @@ export async function putFile(
 ): Promise<void> {
   if (!safePath(filePath)) throw new Error("That file path is not allowed.");
 
+  if (storageBackend() === "neon") {
+    await query(
+      `insert into rmi_files (path, content_type, bytes, size)
+       values ($1, $2, $3, $4)
+       on conflict (path) do update
+         set content_type = excluded.content_type, bytes = excluded.bytes,
+             size = excluded.size, updated_at = now()`,
+      [filePath, contentType, Buffer.from(bytes), bytes.byteLength],
+    );
+    return;
+  }
+
   if (storageBackend() === "supabase") {
     const { error } = await db()
       .storage.from(BUCKET)
@@ -163,6 +177,18 @@ export async function putFile(
 
 export async function getFile(filePath: string): Promise<StoredFile | null> {
   if (!safePath(filePath)) return null;
+
+  if (storageBackend() === "neon") {
+    const { rows } = await query<{ bytes: Buffer; content_type: string }>(
+      "select bytes, content_type from rmi_files where path = $1",
+      [filePath],
+    );
+    if (!rows[0]) return null;
+    return {
+      bytes: new Uint8Array(rows[0].bytes),
+      contentType: rows[0].content_type || contentTypeFor(filePath),
+    };
+  }
 
   if (storageBackend() === "supabase") {
     const { data, error } = await db().storage.from(BUCKET).download(filePath);
@@ -183,6 +209,11 @@ export async function getFile(filePath: string): Promise<StoredFile | null> {
 
 export async function removeFile(filePath: string): Promise<void> {
   if (!safePath(filePath)) return;
+
+  if (storageBackend() === "neon") {
+    await query("delete from rmi_files where path = $1", [filePath]);
+    return;
+  }
 
   if (storageBackend() === "supabase") {
     await db().storage.from(BUCKET).remove([filePath]);

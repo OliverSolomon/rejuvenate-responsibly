@@ -21,7 +21,9 @@ export function UserMenu({
   name,
   role,
   scope,
+  mode = "supabase",
 }: {
+  mode?: "neon" | "supabase";
   email: string;
   name: string | null;
   role: keyof typeof ROLE_LABEL;
@@ -68,7 +70,11 @@ export function UserMenu({
 
   async function signOut() {
     setBusy(true);
-    await createClient().auth.signOut();
+    if (mode === "neon") {
+      await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => {});
+    } else {
+      await createClient().auth.signOut();
+    }
     router.push("/signin");
     router.refresh();
   }

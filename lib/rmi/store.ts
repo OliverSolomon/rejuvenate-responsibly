@@ -1,13 +1,15 @@
 import * as file from "./store-file";
+import * as neon from "./store-neon";
 import * as supabase from "./store-supabase";
 import { storageBackend } from "./storage-config";
 
 /**
  * The one door to storage. Everything in the app imports from here, and this
- * file picks the backend per call: Supabase when its service role key is
- * configured, the local JSON file otherwise (see storage-config.ts).
+ * file picks the backend per call: Neon when a connection string is set,
+ * Supabase when its service role key is configured, the local JSON file
+ * otherwise (see storage-config.ts).
  *
- * The two backends expose identical function names and signatures, so a route
+ * The backends expose identical function names and signatures, so a route
  * never knows which one it is talking to.
  */
 
@@ -16,7 +18,10 @@ export { storageBackend } from "./storage-config";
 export type { StorageStatus, ImportResult } from "./store-supabase";
 export type { LegacyData } from "./store-file";
 
-const impl = () => (storageBackend() === "supabase" ? supabase : file);
+const impl = () => {
+  const backend = storageBackend();
+  return backend === "neon" ? neon : backend === "supabase" ? supabase : file;
+};
 
 /* assessments */
 
@@ -26,6 +31,7 @@ export const getAssessment: typeof file.getAssessment = (...a) => impl().getAsse
 export const updateAssessment: typeof file.updateAssessment = (...a) =>
   impl().updateAssessment(...a);
 export const clearAnswers: typeof file.clearAnswers = (...a) => impl().clearAnswers(...a);
+export const setWorkspace: typeof file.setWorkspace = (...a) => impl().setWorkspace(...a);
 export const setPayment: typeof file.setPayment = (...a) => impl().setPayment(...a);
 export const findByMerchantReference: typeof file.findByMerchantReference = (...a) =>
   impl().findByMerchantReference(...a);
@@ -102,8 +108,10 @@ export async function legacySummary(): Promise<{
 }
 
 export async function storageStatus() {
-  if (storageBackend() !== "supabase") return null;
-  return supabase.storageStatus();
+  const backend = storageBackend();
+  if (backend === "neon") return neon.storageStatus();
+  if (backend === "supabase") return supabase.storageStatus();
+  return null;
 }
 
 export async function importLegacy() {

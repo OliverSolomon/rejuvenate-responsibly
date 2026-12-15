@@ -7,6 +7,9 @@
  * MAILTRAP_INBOX_ID at an inbox to use the first, leave it unset for the
  * second.
  *
+ * Real delivery only happens from a production deploy (see mailRoute). Anywhere
+ * else it is blocked, which looks the same as having no token.
+ *
  * With no token at all, messages are logged and `queued` comes back false, and
  * the UI tells people to copy their link by hand rather than claiming an email
  * is on its way.
@@ -40,6 +43,29 @@ export function mailConfigured(): boolean {
   return Boolean(process.env.MAILTRAP_TOKEN);
 }
 
+/**
+ * Whether this process may deliver to real inboxes.
+ *
+ *  - sandbox: MAILTRAP_INBOX_ID is set, so everything lands in a test inbox and
+ *    nobody is emailed. Always allowed.
+ *  - live: only a production deploy. `next dev`, tests and Vercel previews never
+ *    deliver for real, whatever the dashboard switch or the token say, because a
+ *    dev server can share its database (and so its settings) with production.
+ *  - RMI_EMAIL_LIVE=true or false overrides that either way.
+ */
+export type MailRoute = "sandbox" | "live" | "blocked";
+
+export function mailRoute(): MailRoute {
+  if (process.env.MAILTRAP_INBOX_ID?.trim()) return "sandbox";
+  const flag = process.env.RMI_EMAIL_LIVE?.trim().toLowerCase();
+  if (flag === "true") return "live";
+  if (flag === "false") return "blocked";
+  const production =
+    process.env.NODE_ENV === "production" &&
+    (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
+  return production ? "live" : "blocked";
+}
+
 function endpoint(): string {
   const inbox = process.env.MAILTRAP_INBOX_ID?.trim();
   return inbox ? `${TESTING}/${inbox}` : SENDING;
@@ -65,6 +91,14 @@ export async function send(mail: Mail): Promise<Delivery> {
   }
 
   const token = process.env.MAILTRAP_TOKEN;
+
+  if (token && mailRoute() === "blocked") {
+    console.info("[rmi:mail] live email is blocked outside production, message not sent", {
+      kind: mail.kind,
+      subject: mail.subject,
+    });
+    return { ok: true, queued: false };
+  }
 
   if (!token) {
     console.info("[rmi:mail] no Mailtrap token, message not sent", {

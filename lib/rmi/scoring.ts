@@ -11,6 +11,12 @@ export type Answer = {
   base: boolean | null;
   /** Answer to the follow-up. Only asked when `base` is true. */
   followUp: boolean | null;
+  /**
+   * Where the proof for a "yes" can be found, such as a policy title or a
+   * folder reference. Logged afterwards from the respondent dashboard, never
+   * asked in the form, and it plays no part in the score.
+   */
+  evidenceRef?: string;
 };
 
 export type Answers = Record<string, Answer>;

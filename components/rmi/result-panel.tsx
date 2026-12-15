@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ScoreDial } from "./score-dial";
 import { ShareStep } from "./share-step";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import type { ScoreResult } from "@/lib/rmi/scoring";
 import type { Profile, Session } from "./use-assessment";
 
@@ -175,7 +175,27 @@ export function ResultPanel({
             </>
           )}
 
-          <div className="mt-16 rounded-card bg-forest-900 p-7 text-bone-100 sm:p-10 dark-panel">
+          {session && (
+            <div className="mt-16 flex flex-col gap-6 rounded-card border border-forest-900/12 bg-lime-50 p-7 sm:flex-row sm:items-center sm:justify-between sm:p-9">
+              <div>
+                <h2 className="display text-[clamp(1.4rem,2.6vw,1.9rem)]">Your dashboard</h2>
+                <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-forest-900/65">
+                  Keep everything in one place: your scores by pillar, the gaps worth closing
+                  first, where the proof for each answer lives, your climate figures and who
+                  has answered your survey. The link is in your email too.
+                </p>
+              </div>
+              <ButtonLink
+                href={`/rmi/dashboard?id=${session.id}&t=${session.token}`}
+                size="lg"
+                className="shrink-0"
+              >
+                Open my dashboard
+              </ButtonLink>
+            </div>
+          )}
+
+          <div className="mt-6 rounded-card bg-forest-900 p-7 text-bone-100 sm:p-10 dark-panel">
             <p className="eyebrow text-bone-100/45">Next</p>
             <h2 className="display mt-3 text-[clamp(1.5rem,3vw,2.2rem)] text-bone-50">
               Share it with the other parties

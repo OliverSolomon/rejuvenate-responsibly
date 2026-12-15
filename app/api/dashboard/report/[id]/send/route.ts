@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { reportReadyEmail, send, type Attachment } from "@/lib/rmi/mailer";
 import { getFile } from "@/lib/rmi/files";
 import { markReportSent, normaliseCode } from "@/lib/rmi/store";
-import { siteUrl } from "@/lib/rmi/urls";
+import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
 import { getDashboardUser } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
@@ -89,6 +89,7 @@ export async function POST(
       organisation: assessment.profile.organisation,
       code: assessment.id,
       link: `${siteUrl()}/rmi/report?id=${assessment.id}&t=${assessment.token}`,
+      dashboardLink: dashboardUrl(assessment.id, assessment.token),
       respondents: responded,
       invited,
       outstanding,

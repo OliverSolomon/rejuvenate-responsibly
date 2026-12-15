@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
+import { authMode } from "@/lib/auth/mode";
+import { consumeToken, isSecureRequest, sessionCookie, startSession } from "@/lib/auth/neon";
 import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
@@ -34,9 +37,19 @@ export async function GET(request: Request) {
   }
 
   try {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-    if (error) throw error;
+    if (authMode() === "neon") {
+      // The link is single use. Spending it signs the person in once, which is
+      // enough to let them choose a password.
+      const adminId = await consumeToken(tokenHash, "any");
+      if (!adminId) throw new Error("link not valid");
+      const session = await startSession(adminId, request.headers.get("user-agent"));
+      const cookie = sessionCookie(session.value, session.expires, isSecureRequest(request));
+      (await cookies()).set(cookie.name, cookie.value, cookie.options);
+    } else {
+      const supabase = await createClient();
+      const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+      if (error) throw error;
+    }
   } catch {
     // Used already, expired, or tampered with. All the same to the person
     // holding it: they need a new one.

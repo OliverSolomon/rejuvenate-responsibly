@@ -11,6 +11,8 @@ export function assessmentAccessEmail(opts: {
   organisation: string;
   code: string;
   link: string;
+  /** Their personal dashboard. Left out by callers that do not have a link to give. */
+  dashboardLink?: string;
 }): { subject: string; text: string } {
   return {
     subject: `Your Rate My Impact assessment: ${opts.code}`,
@@ -21,8 +23,15 @@ export function assessmentAccessEmail(opts: {
       "",
       `Assessment ID: ${opts.code}`,
       `Your link: ${opts.link}`,
+      ...(opts.dashboardLink
+        ? [
+            "",
+            `Your dashboard: ${opts.dashboardLink}`,
+            "After you submit, it shows your score, your biggest gaps, a place to note where the proof for each answer is kept, and who has answered your stakeholder survey.",
+          ]
+        : []),
       "",
-      "Keep that link. It is the only way back to your answers, and anyone holding it can see them, so treat it like a password.",
+      "Keep those links. They are the only way back to your answers, and anyone holding them can see them, so treat them like a password.",
       "",
       "Your answers save as you go, so you can close the tab, hand a pillar to a colleague and come back whenever suits.",
       "",
@@ -95,6 +104,8 @@ export function reportReadyEmail(opts: {
   code: string;
   link: string;
   respondents: number;
+  /** Their personal dashboard, with the scores behind the report. */
+  dashboardLink?: string;
   /**
    * Set when an admin sends the report before everyone has answered. The email
    * then says so plainly instead of claiming every stakeholder is in.
@@ -120,6 +131,9 @@ export function reportReadyEmail(opts: {
         : []),
       "",
       `Read it here: ${opts.link}`,
+      ...(opts.dashboardLink
+        ? ["", `Your dashboard, with the scores and gaps behind it: ${opts.dashboardLink}`]
+        : []),
       "",
       `It covers all four pillars, sets your self-assessment against what your ${opts.respondents} ${opts.respondents === 1 ? "stakeholder" : "stakeholders"} said, and ends with a gap analysis and a roadmap.`,
       "",

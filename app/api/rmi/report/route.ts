@@ -8,7 +8,7 @@ import {
 import { generateReport } from "@/lib/rmi/report";
 import { reportConfigured } from "@/lib/rmi/settings";
 import { reportReadyEmail, send } from "@/lib/rmi/mailer";
-import { siteUrl } from "@/lib/rmi/urls";
+import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
 import { composeReport } from "@/lib/rmi/compose";
 
 export const runtime = "nodejs";
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
         organisation: assessment.profile.organisation,
         code: assessment.id,
         link: `${siteUrl()}/rmi/report?id=${assessment.id}&t=${assessment.token}`,
+        dashboardLink: dashboardUrl(assessment.id, assessment.token),
         respondents: stakeholders.length,
       }),
     }).catch(() => undefined);

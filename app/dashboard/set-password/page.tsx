@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SetPasswordForm } from "@/components/dashboard/set-password-form";
+import { authMode } from "@/lib/auth/mode";
 import { pageMeta } from "@/lib/seo";
 import { getDashboardUser } from "@/utils/supabase/server";
 
@@ -44,7 +45,7 @@ export default async function SetPasswordPage({
       </p>
 
       <div className="mt-8">
-        <SetPasswordForm firstTime={firstTime} />
+        <SetPasswordForm firstTime={firstTime} mode={authMode()} />
       </div>
 
       {!firstTime && (

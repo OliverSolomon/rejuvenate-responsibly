@@ -27,6 +27,7 @@ function previewFor(kind: EmailKind): Preview {
         organisation: f("organisation"),
         code: f("assessment_id"),
         link: f("assessment_link"),
+        dashboardLink: f("dashboard_link"),
       });
     case "invite":
       return shareInviteEmail({ organisation: f("organisation"), link: f("survey_link") });
@@ -35,6 +36,7 @@ function previewFor(kind: EmailKind): Preview {
         organisation: f("organisation"),
         code: f("assessment_id"),
         link: f("report_link"),
+        dashboardLink: f("dashboard_link"),
         // Only ever printed, so a field stands in for the count.
         respondents: f("stakeholders") as unknown as number,
       });

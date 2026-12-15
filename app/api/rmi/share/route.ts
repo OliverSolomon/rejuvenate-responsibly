@@ -16,7 +16,7 @@ import {
 } from "@/lib/rmi/mailer";
 import { generateReport } from "@/lib/rmi/report";
 import { reportConfigured } from "@/lib/rmi/settings";
-import { siteUrl } from "@/lib/rmi/urls";
+import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
 import { scoreAssessment, type Answers } from "@/lib/rmi/scoring";
 
 export const runtime = "nodejs";
@@ -198,6 +198,7 @@ async function onStakeholderResponse(assessmentId: string): Promise<void> {
         organisation: assessment.profile.organisation,
         code: assessment.id,
         link,
+        dashboardLink: dashboardUrl(assessment.id, assessment.token),
         respondents: responses.length,
       }),
     });

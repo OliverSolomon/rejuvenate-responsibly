@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { authMode } from "@/lib/auth/mode";
+import { currentAccount } from "@/lib/auth/neon";
 import { SUPABASE_ENV_HINT, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
 export { supabaseConfigured };
@@ -68,6 +70,20 @@ export type DashboardUser = {
  * including the role, which falls back to the lesser of the two.
  */
 export const getDashboardUser = cache(async (): Promise<DashboardUser | null> => {
+  if (authMode() === "neon") {
+    const account = await currentAccount();
+    if (!account) return null;
+    return {
+      id: account.id,
+      email: account.email,
+      name: account.fullName,
+      role: asRole(account.role),
+      companyId: account.companyId,
+      signedInAt: account.signedInAt,
+      prefs: readPrefs(account.prefs),
+    };
+  }
+
   if (!supabaseConfigured()) return null;
 
   try {
@@ -89,14 +105,7 @@ export const getDashboardUser = cache(async (): Promise<DashboardUser | null> =>
       email: data.email,
       name: data.full_name,
       // Anything unrecognised falls to the least privileged: a member, who can only look.
-      role:
-        data.role === "super"
-          ? "super"
-          : data.role === "owner"
-            ? "owner"
-            : data.role === "admin"
-              ? "admin"
-              : "member",
+      role: asRole(data.role),
       companyId: data.company_id || "default",
       signedInAt: user.last_sign_in_at ?? null,
       prefs: readPrefs(user.user_metadata?.rmi_prefs),
@@ -105,6 +114,10 @@ export const getDashboardUser = cache(async (): Promise<DashboardUser | null> =>
     return null;
   }
 });
+
+function asRole(value: unknown): TeamRole {
+  return value === "super" || value === "owner" || value === "admin" ? value : "member";
+}
 
 /** What was saved, trusted only as far as its shape: anything else is as if nothing was. */
 function readPrefs(raw: unknown): DashboardPrefs {

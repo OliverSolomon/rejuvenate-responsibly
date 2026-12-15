@@ -7,7 +7,7 @@ import { createClient } from "@/utils/supabase/client";
 
 const REASONS: Record<string, string> = {
   unconfigured:
-    "The dashboard is not connected to Supabase yet, so there is no way to tell who you are. Set the Supabase keys and try again.",
+    "The dashboard is not connected to its database yet, so there is no way to tell who you are. Set the database settings and try again.",
   missing_code: "That link came back without anything to verify. Sign in below, or ask for a fresh invitation.",
   exchange_failed: "That link could not be verified. It may have been used already or expired. Ask for a fresh invitation.",
   link_expired:
@@ -16,7 +16,16 @@ const REASONS: Record<string, string> = {
     "That account is signed in but is not on the dashboard list. Ask an owner on the team to add you.",
 };
 
-export function SignInForm({ reason, next }: { reason?: string; next?: string }) {
+export function SignInForm({
+  reason,
+  next,
+  mode = "supabase",
+}: {
+  reason?: string;
+  next?: string;
+  /** Which system holds the accounts. Set by the page from the server's settings. */
+  mode?: "neon" | "supabase";
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,11 +40,21 @@ export function SignInForm({ reason, next }: { reason?: string; next?: string })
     setBusy("password");
     setError(null);
     try {
-      const { error: authError } = await createClient().auth.signInWithPassword({
-        email,
-        password,
-      });
-      if (authError) throw authError;
+      if (mode === "neon") {
+        const res = await fetch("/api/auth/sign-in", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(data.error ?? "Those details were not accepted.");
+      } else {
+        const { error: authError } = await createClient().auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (authError) throw authError;
+      }
       router.push(destination);
       router.refresh();
     } catch (err) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { authMode } from "@/lib/auth/mode";
 import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
@@ -12,6 +13,12 @@ export async function GET(request: Request) {
   // Only ever redirect inside this site. An open redirect here would be a gift
   // to anyone phishing Carol's team.
   const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+
+  // Google and magic links are Supabase features; with Neon people sign in with
+  // a password or an invitation link.
+  if (authMode() === "neon") {
+    return NextResponse.redirect(new URL("/signin?error=exchange_failed", url.origin));
+  }
 
   if (!code) {
     return NextResponse.redirect(new URL("/signin?error=missing_code", url.origin));

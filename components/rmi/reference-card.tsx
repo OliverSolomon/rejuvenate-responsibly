@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import type { Session, SyncState } from "./use-assessment";
 
 const LABEL: Record<SyncState, string> = {
@@ -99,6 +99,14 @@ export function ReferenceCard({
           >
             {copied ? "Link copied" : "Copy my link"}
           </Button>
+          <ButtonLink
+            href={`/rmi/dashboard?id=${session.id}&t=${session.token}`}
+            variant="ghost"
+            size="sm"
+            arrow={false}
+          >
+            Open my dashboard
+          </ButtonLink>
           {confirming ? (
             <>
               <Button

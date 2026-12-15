@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { authMode } from "@/lib/auth/mode";
 import { getFeed } from "@/lib/rmi/activity";
 import { currentScope, viewMode } from "@/lib/rmi/scope";
 import { themeCss } from "@/lib/rmi/settings";
@@ -63,6 +64,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               />
             )}
             <UserMenu
+              mode={authMode()}
               email={user.email}
               name={user.name}
               role={scope.role}
@@ -94,7 +96,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
 
       <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">{children}</main>
       {/* Signing out needs the browser client, same as signing in. */}
-      <SupabaseRuntimeConfig />
+      {authMode() === "supabase" && <SupabaseRuntimeConfig />}
     </div>
   );
 }

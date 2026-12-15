@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SignInForm } from "@/components/dashboard/sign-in-form";
 import { Container, Section } from "@/components/ui/section";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { authMode } from "@/lib/auth/mode";
 import { SupabaseRuntimeConfig } from "@/utils/supabase/runtime-config";
 
 export const metadata: Metadata = {
@@ -26,9 +27,9 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
             For the Rejuvenate Responsibly team. Clients reach their own assessment through
             the link we email them and never need an account.
           </p>
-          <SignInForm reason={pick("error")} next={pick("next")} />
+          <SignInForm reason={pick("error")} next={pick("next")} mode={authMode()} />
           {/* The build may not have had the Supabase settings to compile in. */}
-          <SupabaseRuntimeConfig />
+          {authMode() === "supabase" && <SupabaseRuntimeConfig />}
         </div>
       </Container>
     </Section>

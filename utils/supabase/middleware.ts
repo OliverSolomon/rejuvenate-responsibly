@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE } from "@/lib/auth/constants";
+import { authMode } from "@/lib/auth/mode";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 
 /**
@@ -16,6 +18,19 @@ export async function updateSession(request: NextRequest) {
   const key = SUPABASE_KEY;
   const path = request.nextUrl.pathname;
   const guarded = path === "/dashboard" || path.startsWith("/dashboard/");
+
+  if (authMode() === "neon") {
+    // The proxy only turns away people with no session cookie at all, which is
+    // cheap. Whether the cookie is real, and whether its owner is on the team,
+    // is decided against the database by the dashboard layout and every route.
+    if (guarded && !request.cookies.get(SESSION_COOKIE)?.value) {
+      const to = request.nextUrl.clone();
+      to.pathname = "/signin";
+      to.searchParams.set("next", path);
+      return NextResponse.redirect(to);
+    }
+    return response;
+  }
 
   if (!url || !key) {
     // Without Supabase there is no way to tell an admin from a stranger, so
