@@ -3,7 +3,8 @@
  * respondent side. Sample data is hidden from respondent login on purpose, so
  * the dashboard's samples cannot be used for that.
  *
- *   demo.scored@example.org    submitted and scored, not paid, no report
+ *   demo.scored@example.org    submitted and scored, not paid, no report; four
+ *                              stakeholders invited, two answered, two to come
  *   demo.complete@example.org  submitted, paid (professional), every stakeholder
  *                              answered, NO report yet
  *
@@ -19,6 +20,8 @@
  *   NODE_OPTIONS=--conditions=react-server \
  *   npx tsx --env-file=.env.local scripts/seed-demo-orgs.mts
  *
+ * `--only=RMI-DEMOSC` or `--only=RMI-DEMOFN` reseeds just that one. Without it both
+ * are reset, which also deletes a report released on the complete one.
  * Safe to run again: the two demo rows are replaced, nothing else is touched.
  * Delete them with `--remove`. This writes to whichever database
  * NEON_DATABASE_URL points at.
@@ -30,13 +33,15 @@ import { query } from "../lib/rmi/pg";
 import { buildSamples } from "../lib/rmi/samples";
 import { changeSettings, readSettings, replaceSamples } from "../lib/rmi/store-neon";
 
-const DEMOS = [
+const ALL_DEMOS = [
   {
     from: "Ngong Hills Printers",
     id: "RMI-DEMOSC",
     token: "demo-token-scored",
     email: "demo.scored@example.org",
     organisation: "Demo Scored Org (unpaid)",
+    // Four invited, two answered, two still to come.
+    borrow: { from: "Savannah Renewable Energy", invited: 4, answered: 2 },
   },
   {
     from: "Savannah Renewable Energy",
@@ -46,6 +51,11 @@ const DEMOS = [
     organisation: "Demo Complete Org (paid)",
   },
 ] as const;
+
+// `--only=RMI-DEMOSC` reseeds one demo and leaves the other alone, so a report
+// already released on the complete one is not thrown away.
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+const DEMOS = ALL_DEMOS.filter((d) => !only || d.id === only);
 
 const ids = DEMOS.map((d) => d.id);
 
@@ -72,43 +82,66 @@ const picked = DEMOS.map((d) => {
   return { d, a };
 });
 
-const outAssessments = picked.map(({ d, a }) => {
-  const tokenMap = new Map<string, string>();
-  const shares = a.shares.map((s, k) => {
-    const token = `${d.token}-share-${k + 1}`;
-    tokenMap.set(s.token, token);
-    return { ...s, id: uuidFor(`${d.id}-share-${k + 1}`), token };
+const DAY = 86_400_000;
+
+const built = picked.map(({ d, a }) => {
+  // The scored demo borrows four invitations from a fuller sample, two of them
+  // answered, so the stakeholder view shows some in and some still to come.
+  const borrow = "borrow" in d ? d.borrow : undefined;
+  const source = borrow ? assessments.find((x) => x.profile.organisation === borrow.from)! : a;
+  const sourceShares = source.shares.slice(0, borrow?.invited ?? source.shares.length);
+  const sourceResponses = responses.filter((r) => r.assessmentId === source.id);
+  const invitedAt = new Date(a.submittedAt ?? a.createdAt).getTime();
+
+  const shares = sourceShares.map((s, k) => {
+    const answered = borrow ? k < borrow.answered : Boolean(s.respondedAt);
+    return {
+      ...s,
+      id: uuidFor(`${d.id}-share-${k + 1}`),
+      token: `${d.token}-share-${k + 1}`,
+      ...(borrow
+        ? {
+            invitedAt: new Date(invitedAt).toISOString(),
+            respondedAt: answered ? new Date(invitedAt + (k + 1) * 8 * 3_600_000).toISOString() : null,
+            delivery: { status: "sent" as const, at: new Date(invitedAt).toISOString() },
+          }
+        : {}),
+    };
   });
+
   const merchantReference = a.payment.merchantReference ? `${d.id}-DEMO` : null;
-  return {
-    assessment: {
-      ...a,
-      id: d.id,
-      token: d.token,
-      profile: { ...a.profile, email: d.email, organisation: d.organisation },
-      shares,
-      report: null,
-      payment: { ...a.payment, merchantReference },
-    },
-    tokenMap,
-    from: a.id,
+  const assessment = {
+    ...a,
+    id: d.id,
+    token: d.token,
+    profile: { ...a.profile, email: d.email, organisation: d.organisation },
+    shares,
+    report: null,
+    payment: { ...a.payment, merchantReference },
+    // When invitations went out, so the dashboard reads in order.
+    updatedAt: new Date(Math.max(new Date(a.updatedAt).getTime(), invitedAt + DAY / 3)).toISOString(),
   };
+
+  const answeredResponses = shares.flatMap((share, k) => {
+    if (!share.respondedAt) return [];
+    const original = sourceResponses.find((r) => r.shareToken === sourceShares[k].token);
+    if (!original) return [];
+    return [
+      {
+        ...original,
+        id: uuidFor(`${d.id}-response-${k + 1}`),
+        assessmentId: d.id,
+        shareToken: share.token,
+        createdAt: share.respondedAt,
+      },
+    ];
+  });
+
+  return { assessment, responses: answeredResponses };
 });
 
-const outResponses = responses.flatMap((r) => {
-  const hit = outAssessments.find((o) => o.from === r.assessmentId);
-  if (!hit) return [];
-  const token = hit.tokenMap.get(r.shareToken)!;
-  const k = hit.assessment.shares.findIndex((s) => s.token === token);
-  return [
-    {
-      ...r,
-      id: uuidFor(`${hit.assessment.id}-response-${k + 1}`),
-      assessmentId: hit.assessment.id,
-      shareToken: token,
-    },
-  ];
-});
+const outAssessments = built.map((b) => ({ assessment: b.assessment }));
+const outResponses = built.flatMap((b) => b.responses);
 
 await remove();
 // Load through the sample path (the only bulk loader), naming a company that
