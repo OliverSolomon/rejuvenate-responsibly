@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ReportDialog, reportLabel, useReportAccess } from "../report-access";
 import { cbkScore } from "@/lib/rmi/cbk";
@@ -315,6 +316,11 @@ export function RespondentDashboard({
         }
       >
         <header>
+          {view.sample && (
+            <Badge tone="quiet" className="mb-3">
+              Sample
+            </Badge>
+          )}
           <h1 className="display text-[clamp(1.75rem,3.6vw,2.5rem)]">
             {submitted ? current.label : "Your dashboard"}
           </h1>

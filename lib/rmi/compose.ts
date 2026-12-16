@@ -4,6 +4,8 @@ import { contentTypeFor, getFile } from "./files";
 import { renderMarkdown } from "./markdown";
 import { brandAssets, isShared, templateCompany } from "./settings";
 import { DEFAULT_COMPANY } from "./scope";
+import { SAMPLE_STAMP_DATA_URL } from "./sample-stamp";
+import { isSampleLike } from "./store-types";
 import { readTemplate, reportExpired, reportExpiry, type Assessment } from "./store";
 import {
   DEFAULT_TEMPLATE_HTML,
@@ -34,6 +36,10 @@ export type ComposedReport = {
   /** What to call the file when it is downloaded. */
   filename: string;
 };
+
+/** The line the original sample reports end with. */
+const SAMPLE_DISCLAIMER =
+  "Disclaimer: This report is a sample generated for illustrative purposes using Rejuvenate Responsibly's assessment frameworks. For formal disclosure, a Full Diagnostic + Board Presentation is recommended.";
 
 const longDate = (value: string | Date): string =>
   new Date(value).toLocaleDateString("en-GB", {
@@ -86,15 +92,20 @@ export async function composeReport(
   const expires = reportExpiry(report);
   const expired = reportExpired(report, options.now ?? new Date());
 
+  // A sample or demo report carries a SAMPLE stamp in place of the firm's own,
+  // so it can never be mistaken for one that was issued to a client.
+  const sample = isSampleLike(assessment);
   const [logoSrc, stampSrc, clientLogoSrc] = await Promise.all([
     dataUrl(brand.logo?.path),
-    dataUrl(brand.stamp?.path),
+    sample ? Promise.resolve(SAMPLE_STAMP_DATA_URL) : dataUrl(brand.stamp?.path),
     dataUrl(assessment.clientLogo),
   ]);
 
   const values: TemplateValues = {
     ...firmValues(),
-    report: renderMarkdown(report.markdown),
+    report:
+      renderMarkdown(report.markdown) +
+      (sample ? `<p class="sample-disclaimer"><em>${SAMPLE_DISCLAIMER}</em></p>` : ""),
     logo: imageTag(logoSrc, "Logo", "logo"),
     stamp: imageTag(stampSrc, "Stamp", "stamp"),
     client_logo: imageTag(

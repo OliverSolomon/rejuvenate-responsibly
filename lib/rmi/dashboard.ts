@@ -4,6 +4,7 @@ import { SECTION_ORDER, type SectionId } from "./questions";
 import { scoreAssessment } from "./scoring";
 import { currentScope } from "./scope";
 import { samplesHidden } from "./settings";
+import { isSampleLike } from "./store-types";
 import {
   getAssessment,
   isUndelivered,
@@ -109,7 +110,7 @@ export async function visibleAssessments(): Promise<Assessment[]> {
   const ours = assessments.filter(mine);
   // Live is real clients only. Demo is the samples only, so nothing a client
   // actually told us is on screen while the platform is being shown off.
-  return live ? ours.filter((a) => !a.sample) : ours.filter((a) => a.sample);
+  return live ? ours.filter((a) => !isSampleLike(a)) : ours.filter((a) => isSampleLike(a));
 }
 
 /** The stakeholder answers that go with a given set of assessments. */
@@ -135,7 +136,7 @@ function rowFor(a: Assessment): OrganisationRow {
     invited: a.shares.length,
     responded: a.shares.filter((s) => s.respondedAt).length,
     undelivered: a.shares.filter(isUndelivered).length,
-    sample: a.sample === true,
+    sample: isSampleLike(a),
     companyId: a.companyId || "default",
     reportState: reportState(a),
     createdAt: a.createdAt,
@@ -312,7 +313,7 @@ export async function analytics(): Promise<Analytics> {
           organisation: a.profile.organisation || "Unnamed organisation",
           addresses: bad.length,
           notified: bad.filter((s) => s.notifiedAt).length,
-          sample: a.sample === true,
+          sample: isSampleLike(a),
         };
       })
       .filter((p) => p.addresses > 0),

@@ -88,6 +88,19 @@ export type Share = {
   notifiedBy?: string;
 };
 
+/**
+ * Ids that start with this belong to the two demo organisations a tester can
+ * sign in as. They are real rows (so the respondent login finds them) that the
+ * admin dashboard treats like samples: a Sample badge, shown in Demo view, and
+ * a SAMPLE stamp on their report.
+ */
+export const DEMO_ID_PREFIX = "RMI-DEMO";
+
+/** A loaded sample, or one of the demo organisations. */
+export function isSampleLike(a: { id: string; sample?: boolean }): boolean {
+  return a.sample === true || a.id.startsWith(DEMO_ID_PREFIX);
+}
+
 /** An invitation that never arrived and has not been answered some other way. */
 export function isUndelivered(share: Share): boolean {
   return Boolean(share.delivery && share.delivery.status !== "sent" && !share.respondedAt);

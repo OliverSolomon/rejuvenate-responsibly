@@ -2,7 +2,7 @@ import { consolidateStakeholders } from "./consolidate";
 import { SECTIONS, SECTION_ORDER, questionsFor, type SectionId } from "./questions";
 import { scoreAssessment, type Tier } from "./scoring";
 import type { Assessment, StakeholderResponse } from "./store-types";
-import { isUndelivered } from "./store-types";
+import { isSampleLike, isUndelivered } from "./store-types";
 import type { Workspace } from "./workspace";
 
 /**
@@ -73,6 +73,8 @@ export type RespondentView = {
   id: string;
   token: string;
   organisation: string;
+  /** A demo organisation, so the page can say so. */
+  sample: boolean;
   contactName: string;
   sector: string;
   status: "draft" | "submitted";
@@ -195,6 +197,7 @@ export function buildRespondentView(
     id: assessment.id,
     token: assessment.token,
     organisation: assessment.profile.organisation,
+    sample: isSampleLike(assessment),
     contactName: assessment.profile.contactName,
     sector: assessment.profile.sector,
     status: assessment.status,
