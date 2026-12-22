@@ -13,7 +13,7 @@ import {
   SASB_OPTIONS,
   type Workspace,
 } from "@/lib/rmi/workspace";
-import { BandChip, Kpi, Meter, Panel, PanelHeading } from "./bits";
+import { BandChip, Meter, Panel, PanelHeading } from "./bits";
 
 const pct = (n: number) => `${n.toFixed(1)}%`;
 
@@ -62,8 +62,10 @@ function Choice<T extends string>({
 }
 
 /**
- * The consolidated scorecard: both combined readiness figures with their bands,
- * the currency and the multiplier in force. Shared by the Overview and Scorecard tabs.
+ * The consolidated scorecard and group summary, as one card: both combined
+ * readiness figures with their bands, the currency and multiplier in force, the
+ * regime and assurance track for the primary country, and what is in scope.
+ * Shared by the Overview and Scorecard tabs.
  */
 export function GroupSummary({ view, workspace }: { view: RespondentView; workspace: Workspace }) {
   const { client, stakeholder } = view.ready;
@@ -73,58 +75,87 @@ export function GroupSummary({ view, workspace }: { view: RespondentView; worksp
   const cBand = bandFor(client.totals.combined / 100, settings);
   const sBand = stakeholder ? bandFor(stakeholder.totals.combined / 100, settings) : null;
 
+  const stat = "min-w-0";
+  const label = "text-[0.75rem] text-forest-900/50";
+  const value =
+    "mt-2 font-[family-name:var(--font-serif)] text-[2rem] leading-none tabular-nums";
+
   return (
-    <section aria-labelledby="scorecard-h" className="flex flex-col gap-4">
-      <div>
-        <p className="eyebrow text-forest-900/45">Consolidated scorecard</p>
-        <h2 id="scorecard-h" className="display mt-1 text-[clamp(1.35rem,2.4vw,1.75rem)]">
-          Group summary
-        </h2>
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label="Clients combined readiness"
-          value={pct(client.totals.combined)}
-          sub={
-            <span className="flex flex-wrap items-center gap-2">
-              <BandChip band={cBand} />
-              <span>{client.answered} of {client.inScope} in scope answered</span>
+    <Panel>
+      <PanelHeading
+        eyebrow="Consolidated scorecard"
+        title="Group summary"
+        blurb="Where you stand across every domain, weighed for the country you report in."
+      />
+
+      <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4 lg:divide-x lg:divide-forest-900/10 [&>div]:lg:pl-6 [&>div:first-child]:lg:pl-0">
+        <div className={stat}>
+          <dt className={label}>Clients combined</dt>
+          <dd className={value}>{pct(client.totals.combined)}</dd>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem] text-forest-900/55">
+            <BandChip band={cBand} />
+            <span>
+              {client.answered} of {client.inScope} answered
             </span>
-          }
-        />
-        <Kpi
-          label="Stakeholders combined readiness"
-          value={stakeholder ? pct(stakeholder.totals.combined) : "Waiting"}
-          sub={
-            stakeholder ? (
-              <span className="flex flex-wrap items-center gap-2">
+          </p>
+        </div>
+        <div className={stat}>
+          <dt className={label}>Stakeholders combined</dt>
+          <dd className={value}>{stakeholder ? pct(stakeholder.totals.combined) : "Waiting"}</dd>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem] text-forest-900/55">
+            {stakeholder ? (
+              <>
                 <BandChip band={sBand} />
-                <span>{view.stakeholders.received} of {view.stakeholders.invited} answered</span>
-              </span>
+                <span>
+                  {view.stakeholders.received} of {view.stakeholders.invited} answered
+                </span>
+              </>
             ) : view.stakeholders.invited > 0 ? (
               "Shown once the first stakeholder answers."
             ) : (
               "Invite stakeholders from the Stakeholders tab."
-            )
-          }
-        />
-        <Kpi label="Active currency" value={country.currency} sub={`${country.name} default`} />
-        <Kpi
-          label="Dual and impact multiplier"
-          value={`${client.multiplier.toFixed(2)}x`}
-          sub={`${country.code} primary. Set by your adviser.`}
-        />
+            )}
+          </p>
+        </div>
+        <div className={stat}>
+          <dt className={label}>Active currency</dt>
+          <dd className={value}>{country.currency}</dd>
+          <p className="mt-2 text-[0.8125rem] text-forest-900/55">{country.name} default</p>
+        </div>
+        <div className={stat}>
+          <dt className={label}>Dual and impact multiplier</dt>
+          <dd className={value}>{client.multiplier.toFixed(2)}x</dd>
+          <p className="mt-2 text-[0.8125rem] text-forest-900/55">{country.code} primary</p>
+        </div>
+      </dl>
+
+      <div className="mt-6 grid gap-5 border-t border-forest-900/10 pt-6 sm:grid-cols-2">
+        <div>
+          <p className={label}>
+            {country.name} ({country.regulator}) timeline
+          </p>
+          <p className="mt-1 text-[0.875rem] leading-relaxed">{country.timeline}</p>
+        </div>
+        <div>
+          <p className={label}>Assurance track</p>
+          <p className="mt-1 text-[0.875rem] leading-relaxed">{country.assurance}</p>
+        </div>
       </div>
-      <p className="text-[0.8125rem] leading-relaxed text-forest-900/55">
-        {client.inScope} of {client.total} client questions
-        {stakeholder ? ` and ${stakeholder.inScope} stakeholder questions` : ""} are in scope. Sector group: {group === "ALL" ? "all sectors" : SECTOR_GROUPS[group as keyof typeof SECTOR_GROUPS]}.
+
+      <p className="mt-5 text-[0.8125rem] leading-relaxed text-forest-900/55">
+        Clients in scope: {client.inScope} of {client.total}
+        {stakeholder ? ` · Stakeholders in scope: ${stakeholder.inScope} of ${stakeholder.total}` : ""} · Sector
+        group: {group === "ALL" ? "all sectors" : SECTOR_GROUPS[group as keyof typeof SECTOR_GROUPS]}.
         {cBand && ` Your band: ${BAND_NOTES[cBand]}`}
       </p>
-    </section>
+    </Panel>
   );
 }
 
-/** Every domain, the four pillars and the IFRS S1/S2, climate and group ones, on the shared engine. */
+/**
+ * One table for every domain: the four pillars and the IFRS S1/S2, climate and
+ * group domains, for clients and stakeholders, on the shared engine.
+ */
 export function DomainBreakdown({ view }: { view: RespondentView }) {
   const { client, stakeholder } = view.ready;
 
@@ -133,10 +164,10 @@ export function DomainBreakdown({ view }: { view: RespondentView }) {
       <PanelHeading
         eyebrow="Domain breakdown"
         title="Re-normalised across in-scope items"
-        blurb="Each domain's share of the whole assessment, what you have earned on the main questions and on the follow-ups, and how ready you are within the domain. Questions out of scope or marked N/A are taken out of the pool, so they never count for or against you."
+        blurb="All seven domains in one place: the four pillars, then IFRS S1/S2 readiness, climate metrics and group coordination. Each domain's share of the whole assessment, what you have earned on the main questions and the follow-ups, and how ready you are within it. Questions out of scope or marked N/A leave the pool, so they never count for or against you."
       />
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[56rem] text-left text-[0.875rem]">
+        <table className="w-full min-w-[64rem] text-left text-[0.875rem]">
           <thead>
             <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
               <th scope="col" className="py-2 pr-4 font-medium">Domain</th>
@@ -146,12 +177,15 @@ export function DomainBreakdown({ view }: { view: RespondentView }) {
               <th scope="col" className="px-3 py-2 text-right font-medium">Follow-up</th>
               <th scope="col" className="px-3 py-2 font-medium">Clients readiness</th>
               <th scope="col" className="px-3 py-2 font-medium">Band</th>
-              <th scope="col" className="py-2 pl-3 font-medium">Stakeholders</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Stakeholders max</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Base</th>
+              <th scope="col" className="py-2 pl-3 text-right font-medium">Stakeholders readiness</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-forest-900/8">
             {client.domains.map((d) => {
               const s = stakeholder?.domains.find((x) => x.id === d.id);
+              const sIn = Boolean(s && s.inScope > 0);
               return (
                 <tr key={d.id} className={d.inScope === 0 ? "text-forest-900/40" : undefined}>
                   <th scope="row" className="py-3.5 pr-4 font-medium">
@@ -181,8 +215,10 @@ export function DomainBreakdown({ view }: { view: RespondentView }) {
                   <td className="px-3 py-3.5">
                     <BandChip band={d.band} />
                   </td>
-                  <td className="py-3.5 pl-3 tabular-nums">
-                    {s?.readiness == null ? "—" : `${s.readiness.toFixed(1)}%`}
+                  <td className="px-3 py-3.5 text-right tabular-nums">{s ? pct(s.max) : "—"}</td>
+                  <td className="px-3 py-3.5 text-right tabular-nums">{s ? pct(s.base) : "—"}</td>
+                  <td className="py-3.5 pl-3 text-right tabular-nums">
+                    {!sIn || s?.readiness == null ? "N/A" : `${s.readiness.toFixed(1)}%`}
                   </td>
                 </tr>
               );
