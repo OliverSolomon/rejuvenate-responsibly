@@ -92,8 +92,7 @@ function secret(): string {
   const configured =
     process.env.RMI_LOGIN_SECRET?.trim() ||
     process.env.RMI_SETTINGS_KEY?.trim() ||
-    process.env.NEON_DATABASE_URL?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    process.env.NEON_DATABASE_URL?.trim();
   if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("Respondent sign in needs RMI_LOGIN_SECRET (or RMI_SETTINGS_KEY) to be set.");
