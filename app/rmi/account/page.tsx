@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountShell } from "@/components/rmi/account-shell";
 import { ButtonLink } from "@/components/ui/button";
+import { formatDate } from "@/components/dashboard/status";
 import { adminSwitchFor } from "@/lib/rmi/admin-link";
+import { invitationsFor } from "@/lib/rmi/invitations";
 import { assessmentsFor, currentRespondent, maskContactKey } from "@/lib/rmi/respondent-auth";
 import { pageMeta } from "@/lib/seo";
 
@@ -28,10 +30,17 @@ export default async function AccountPage() {
   if (!key) redirect("/rmi/login");
 
   const owned = await assessmentsFor(key);
-  const adminSwitch = await adminSwitchFor(key);
-  // A person who also has a dashboard account lands here even with one
-  // assessment, so the choice between the two sides is never skipped.
-  if (owned.length === 1 && !adminSwitch) redirect(href(owned[0].id, owned[0].token));
+  const [adminSwitch, invitations] = await Promise.all([
+    adminSwitchFor(key),
+    invitationsFor(key).catch(() => []),
+  ]);
+  // Someone who is also on the team, or has been asked to rate another
+  // organisation, lands here even with one assessment, so the choice between
+  // the hats they wear is never skipped.
+  if (owned.length === 1 && !adminSwitch && invitations.length === 0) {
+    redirect(href(owned[0].id, owned[0].token));
+  }
+  const waiting = invitations.filter((i) => !i.respondedAt).length;
 
   return (
     <AccountShell contact={maskContactKey(key)} count={owned.length} adminSwitch={adminSwitch}>
@@ -94,6 +103,47 @@ export default async function AccountPage() {
             </ButtonLink>
           </div>
         </>
+      )}
+
+      {invitations.length > 0 && (
+        <section aria-labelledby="invitations-h" className="mt-12">
+          <h2 id="invitations-h" className="display text-[1.375rem]">
+            Organisations that asked for your view
+          </h2>
+          <p className="mt-2 max-w-[62ch] text-[0.9375rem] leading-relaxed text-forest-900/60">
+            You were invited to rate these as a stakeholder.
+            {waiting > 0
+              ? ` ${waiting} ${waiting === 1 ? "is" : "are"} waiting for you.`
+              : " You have answered all of them."}
+          </p>
+          <ul className="mt-5 flex flex-col divide-y divide-forest-900/10 overflow-hidden rounded-card border border-forest-900/10 bg-bone-50">
+            {invitations.map((i) => (
+              <li key={i.token}>
+                <Link
+                  href={
+                    i.respondedAt
+                      ? `/rmi/account/responses/${encodeURIComponent(i.token)}`
+                      : `/rmi/survey?t=${encodeURIComponent(i.token)}`
+                  }
+                  className="flex items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-forest-900/[0.03]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{i.organisation}</span>
+                    <span className="mt-1 block text-[0.8125rem] text-forest-900/50">
+                      {i.relationship ? `${i.relationship} · ` : ""}
+                      {i.respondedAt
+                        ? `answered ${formatDate(i.respondedAt)}`
+                        : `invited ${formatDate(i.invitedAt)}`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[0.8125rem] font-medium text-forest-900/70">
+                    {i.respondedAt ? "View my responses" : "Answer now"} <span aria-hidden>→</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </AccountShell>
   );
