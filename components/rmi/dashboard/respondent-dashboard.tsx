@@ -15,7 +15,7 @@ import {
 } from "@/lib/rmi/answers";
 import { computeLive, type RespondentView } from "@/lib/rmi/respondent-dashboard";
 import { SECTIONS } from "@/lib/rmi/questions";
-import { hasClimateData, type Workspace } from "@/lib/rmi/workspace";
+import type { Workspace } from "@/lib/rmi/workspace";
 import type { Session } from "../use-assessment";
 import { RespondentLogoutButton } from "../respondent-logout-button";
 import { Meter, Panel, SaveBadge, longDate } from "./bits";
@@ -283,7 +283,6 @@ export function RespondentDashboard({
           label: "GHG and Climate Tracker",
           icon: "climate",
           disabled: lock,
-          dot: hasClimateData(workspace),
         },
         {
           id: "cbk",

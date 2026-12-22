@@ -65,8 +65,6 @@ export type NavItem = {
   icon: IconName;
   /** A short figure on the right: a count, a percentage. */
   meta?: string;
-  /** A dot instead of a figure, for "there is something in here". */
-  dot?: boolean;
   disabled?: boolean;
 };
 
@@ -307,9 +305,6 @@ function SidebarBody({
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.meta && (
                       <span className="text-[0.75rem] tabular-nums text-bone-50/45">{item.meta}</span>
-                    )}
-                    {item.dot && (
-                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-lime-400" />
                     )}
                   </>
                 );
