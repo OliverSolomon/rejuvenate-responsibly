@@ -72,10 +72,10 @@ lib/
   rmi/team-invite.ts           turns an invitation into a link and emails it
   rmi/template.ts              the report template, placeholders and merging
   rmi/compose.ts               builds the document: template plus report
-  rmi/files.ts                 uploads, in Supabase Storage or on disk
+  rmi/files.ts                 uploads, in Neon or on disk
   rmi/pdf-stamp.ts             marks an expired PDF as it is served
 utils/supabase/                browser, server and proxy clients
-supabase/migrations/           the whole database in one script
+neon/                          the database, as idempotent SQL files
 proxy.ts                       keeps the dashboard behind a session
 ```
 
@@ -197,26 +197,20 @@ means the stored report is Markdown whatever format the person saved as. A
 report counts as a draft until someone has saved it; after that it reads as
 issued, since an admin has been through it.
 
-### Supabase
+### Database
 
-`supabase/migrations/0001_rate_my_impact.sql` is the whole database in one
-script: extensions, enums, five tables, the admin check, the updated-at
-triggers, row level security on everything and a reporting view. Paste it into
-the SQL editor of a new project and run it once. It is idempotent, so running
-it again changes nothing.
+The data lives in Neon. `neon/0001_rate_my_impact.sql` and the files after it are
+idempotent (create or add only when missing), so running them again changes
+nothing. Apply them with:
 
-Then add yourself:
-
-```sql
-insert into rmi_admins (id, email, full_name)
-select id, email, 'Your Name' from auth.users where email = 'you@example.com';
+```
+node --env-file=.env.local scripts/migrate-neon.mjs
 ```
 
-Authentication is email and password, and nothing else. There is no social
-sign-in and no magic link: the only thing to turn on in the Supabase dashboard
-is the email provider, which is on by default. Everyone after the first person
-is added from the dashboard itself, so Supabase's own email templates and SMTP
-settings are never used. See "The team" below.
+Supabase is **no longer a data store**. The old `supabase/migrations` and the
+Supabase storage backend were removed, and nothing writes to that database, even
+if its keys are still set. Supabase Auth is only still used to sign in when the
+app runs on the local file (development).
 
 Row level security is written so the browser key can read nothing on its own.
 `anon` is revoked outright, every policy requires a row in `rmi_admins`, and
@@ -245,7 +239,7 @@ before the plumbing.
 | Email | The master switch, a switch per kind, the enquiry inbox |
 | Team | A link to the team page |
 | Sample data | Load, hide or remove the invented organisations |
-| Supabase and keys | Where the data lives, and the import tool |
+| Storage and keys | Where the data lives |
 
 ### Country and currency
 
@@ -468,52 +462,27 @@ corrected address, or passes the link on.
 
 | Backend | When | Where |
 | --- | --- | --- |
-| Supabase | `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are both set | the `rmi_*` tables |
+| Neon | `NEON_DATABASE_URL` is set | the `rmi_*` tables, and uploaded files in `rmi_files` |
 | Local file | otherwise, or `RMI_STORAGE=file` | `RMI_DATA_DIR/rmi.json` |
 
 The file backend keeps local development working with nothing configured.
-`RMI_STORAGE=supabase` insists on Supabase and fails loudly if the key is
+`RMI_STORAGE=neon` insists on Neon and fails loudly if the connection string is
 missing, rather than quietly writing to a file nobody is watching.
+`RMI_STORAGE=supabase` is refused: that backend has been retired.
 
-The service role key bypasses row level security. It is read only on the
-server, never from a `NEXT_PUBLIC_` variable, and `store-supabase.ts` is
-marked server-only. Anyone who can read the dashboard is still checked against
-`rmi_admins` before any page or API route touches the data.
+Access control is the application's: every route checks who is asking before it
+reaches the data. Migrations are the files in `neon/`, run with
+`scripts/migrate-neon.mjs`.
 
-**One script, and it never changes existing data.**
-`supabase/migrations/0001_rate_my_impact.sql` is the whole database: five
-tables, the settings row, the report template, the admin allow list with its two
-roles, row level security, the grants, the dashboard view and the private
-`rmi-assets` bucket. It is the only thing to run, and it is safe on a fresh
-project, on one running an older version, and on one that is already up to date.
-There are no drops, deletes, truncates, updates or type changes anywhere in it;
-every object is created only when missing and every policy is dropped before
-being recreated. Existing rows read new columns as their default.
-
-It is laid out in two halves. Each table is created with the shape it should end
-up with, which is what you want when reading it, and underneath that an upgrade
-section adds those same columns with `if not exists` for a project that has been
-running a while. On a fresh project the second half does nothing; on an older
-one the first half does nothing. Both routes were checked against each other: a
-fresh run, a run after the old five scripts, a run after only the first, and a
-run after stopping part way all produce the same 274 columns, constraints,
-indexes, policies, grants, triggers and enum values. Only the physical order of
-columns differs, which nothing in the app depends on.
-
-Uploaded files go in that bucket, which is private: nothing in it is reachable
-by URL. Logos are served through `/api/assets/`, which will only serve the two
-prefixes that hold them, and an issued PDF goes through its own route behind the
-assessment's token. That is also what lets an expired report be stamped as it is
-served.
-
-**Importing the old file.** Settings > Storage shows what the local JSON file
-holds and imports it with one button. It only inserts: a row that already
-exists is left exactly as it is, and the file is never modified, so running it
-again, or after real traffic has started, cannot overwrite anything. Sample
-records are not imported.
+Uploaded files are rows in `rmi_files`, so nothing is reachable by URL. Logos are
+served through `/api/assets/`, which will only serve the two prefixes that hold
+them, and an issued PDF goes through its own route behind the assessment's
+token. Evidence attached to answers is kept under `evidence/<assessment id>/` and
+is only served to someone holding that assessment's token, or to an admin of its
+company. That is also what lets an expired report be stamped as it is served.
 
 **What is stored where.** Assessments, invitations (with each one's delivery
-result), stakeholder responses and reports use the 0001 tables. The original
+result), stakeholder responses and reports use the `rmi_*` tables. The original
 generated report text is always kept in `generated_markdown`, so an admin edit
 never destroys it. Dashboard settings are one row in `rmi_settings`, with
 secrets already encrypted by the application, so a database dump does not
@@ -547,8 +516,9 @@ says what it did.
 | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | Base URL used to build stakeholder survey links |
 | `RMI_SETTINGS_KEY` | Master key for secrets saved from the dashboard. Without it only the environment values work |
-| `SUPABASE_SERVICE_ROLE_KEY` | Switches storage to Supabase, and is what lets owners create accounts. Server only; bypasses row level security |
-| `RMI_STORAGE` | `file` forces the local file, `supabase` insists on Supabase. Unset picks by the key |
+| `NEON_DATABASE_URL` | The Neon connection string. Switches storage to Neon. Server only |
+| `SUPABASE_SERVICE_ROLE_KEY` | Only for Supabase Auth when running on the local file. It no longer stores data. Server only |
+| `RMI_STORAGE` | `file` forces the local file, `neon` insists on Neon. Unset picks Neon when its connection string is set. `supabase` is refused |
 | `RMI_REQUIRE_PAYMENT` | `false` lets people start without paying, for testing. The dashboard switch overrides it |
 | `PESAPAL_CONSUMER_KEY` | Opens Pesapal orders. Without it the Pay button says card payment is off |
 | `PESAPAL_CONSUMER_SECRET` | The other half of the Pesapal credentials |
@@ -612,7 +582,7 @@ them and the browser never did. `SupabaseRuntimeConfig` writes them into the
 sign-in and dashboard pages when those pages are served, so the environment
 file on the server is enough and the build does not have to know anything.
 
-Once `SUPABASE_SERVICE_ROLE_KEY` is in that file, submissions go to Supabase and
+Once `NEON_DATABASE_URL` is in that file, submissions go to Neon and
 `.data` is only a fallback (see Storage). Until then they are written to `.data`
 inside the application directory,
 which is not part of the build, so the upload step excludes it. Moving
@@ -624,12 +594,9 @@ the container, would be sturdier still.
 1. **Payments.** Put the Pesapal consumer key and secret in the environment and
    set `PESAPAL_ENV=live`. Until they are set, the Pay button says plainly that
    card payment is off and points people at the contact form.
-2. **Storage.** Submissions live in Supabase. Run
-   `supabase/migrations/0001_rate_my_impact.sql` in the SQL editor, then set
-   `SUPABASE_SERVICE_ROLE_KEY` on the server. In that order: the key is what
-   switches storage on, and the app needs the tables first.
-   Then open Settings > Storage and use "Import into Supabase" once to bring in
-   anything in the old local file. See "Storage" below.
+2. **Storage.** Submissions live in Neon. Set `NEON_DATABASE_URL` on the server,
+   then run `node --env-file=.env.local scripts/migrate-neon.mjs`. See "Storage"
+   below.
 3. **Email.** Set `MAILTRAP_TOKEN`. Start with `MAILTRAP_INBOX_ID` pointed at a
    Mailtrap test inbox so nothing reaches a real person while you are still
    trying things, then clear it once the sending domain is verified. Nothing

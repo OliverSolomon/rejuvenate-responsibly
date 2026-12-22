@@ -31,14 +31,14 @@ import type {
   ScoreSummary,
   Share,
   StakeholderResponse,
+  StorageStatus,
   StoredSettings,
 } from "./store-types";
-import type { StorageStatus } from "./store-supabase";
 import type { Workspace } from "./workspace";
 
 /**
  * Neon (plain Postgres) backed storage. Same function names and signatures as
- * store-file.ts and store-supabase.ts, so nothing outside store.ts knows which
+ * store-file.ts, so nothing outside store.ts knows which
  * one is live. The tables are the ones in neon/0001_rate_my_impact.sql.
  *
  * Access control is the application's, as it already is for the Supabase

@@ -1,12 +1,10 @@
 import * as file from "./store-file";
 import * as neon from "./store-neon";
-import * as supabase from "./store-supabase";
 import { storageBackend } from "./storage-config";
 
 /**
  * The one door to storage. Everything in the app imports from here, and this
- * file picks the backend per call: Neon when a connection string is set,
- * Supabase when its service role key is configured, the local JSON file
+ * file picks the backend per call: Neon when a connection string is set, the local JSON file
  * otherwise (see storage-config.ts).
  *
  * The backends expose identical function names and signatures, so a route
@@ -15,12 +13,9 @@ import { storageBackend } from "./storage-config";
 
 export * from "./store-types";
 export { storageBackend } from "./storage-config";
-export type { StorageStatus, ImportResult } from "./store-supabase";
-export type { LegacyData } from "./store-file";
 
 const impl = () => {
-  const backend = storageBackend();
-  return backend === "neon" ? neon : backend === "supabase" ? supabase : file;
+  return storageBackend() === "neon" ? neon : file;
 };
 
 /* assessments */
@@ -89,34 +84,8 @@ export const replaceSamples: typeof file.replaceSamples = (...a) => impl().repla
 export const removeSamples: typeof file.removeSamples = (...a) => impl().removeSamples(...a);
 export const countSamples: typeof file.countSamples = (...a) => impl().countSamples(...a);
 
-/* moving from the file to Supabase */
-
-/** What the old JSON file holds, for the import panel. Reads only. */
-export async function legacySummary(): Promise<{
-  path: string;
-  assessments: number;
-  responses: number;
-  hasSettings: boolean;
-}> {
-  const data = await file.readLegacy();
-  return {
-    path: file.LEGACY_FILE,
-    assessments: data.assessments.filter((a) => !a.sample).length,
-    responses: data.stakeholderResponses.filter((r) => !r.sample).length,
-    hasSettings: Object.keys(data.settings ?? {}).length > 0,
-  };
-}
+/* status */
 
 export async function storageStatus() {
-  const backend = storageBackend();
-  if (backend === "neon") return neon.storageStatus();
-  if (backend === "supabase") return supabase.storageStatus();
-  return null;
-}
-
-export async function importLegacy() {
-  if (storageBackend() !== "supabase") {
-    throw new Error("Supabase storage is not active, so there is nothing to import into.");
-  }
-  return supabase.importLegacy(await file.readLegacy());
+  return storageBackend() === "neon" ? neon.storageStatus() : null;
 }

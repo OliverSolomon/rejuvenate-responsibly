@@ -5,7 +5,7 @@ import type { Workspace } from "./workspace";
 
 /**
  * Shapes and pure helpers shared by every storage backend (store-file.ts and
- * store-supabase.ts) and by the rest of the app. No I/O lives here.
+ * store-neon.ts) and by the rest of the app. No I/O lives here.
  */
 
 /**
@@ -360,3 +360,10 @@ export function normaliseCode(input: string): string {
 export function newSecret(): string {
   return randomBytes(24).toString("base64url");
 }
+
+/** What the settings page shows about the database behind the store. */
+export type StorageStatus = {
+  schemaReady: boolean;
+  problem: string | null;
+  counts: { assessments: number; responses: number };
+};

@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { query } from "./pg";
@@ -10,8 +9,8 @@ import { storageBackend } from "./storage-config";
  * Uploaded files: logos, stamps, the template document, issued PDFs.
  *
  * This is deliberately separate from the data store. It follows the same shape
- * though: a table in Neon when Neon is the backend, Supabase Storage when
- * Supabase is, a directory on disk otherwise, so local development works with
+ * though: a table in Neon when Neon is the backend, a directory on
+ * disk otherwise, so local development works with
  * nothing configured.
  *
  * Nothing here is reachable by URL. The bucket is private and the application
@@ -19,7 +18,6 @@ import { storageBackend } from "./storage-config";
  * stamped on the way out and keeps an issued report behind its token.
  */
 
-const BUCKET = "rmi-assets";
 
 /** Where the local backend keeps files. Mirrors RMI_DATA_DIR for the JSON store. */
 const LOCAL_DIR = path.join(
@@ -124,21 +122,6 @@ export function safePath(filePath: string): boolean {
 /* the two backends                                                            */
 /* -------------------------------------------------------------------------- */
 
-let client: SupabaseClient | null = null;
-
-function db(): SupabaseClient {
-  if (client) return client;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new Error("File storage needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
-  }
-  client = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return client;
-}
-
 function localPath(filePath: string): string {
   return path.join(LOCAL_DIR, filePath);
 }
@@ -162,14 +145,6 @@ export async function putFile(
     return;
   }
 
-  if (storageBackend() === "supabase") {
-    const { error } = await db()
-      .storage.from(BUCKET)
-      .upload(filePath, bytes, { contentType, upsert: true });
-    if (error) throw new Error(`The file could not be stored: ${error.message}`);
-    return;
-  }
-
   const target = localPath(filePath);
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, bytes);
@@ -190,15 +165,6 @@ export async function getFile(filePath: string): Promise<StoredFile | null> {
     };
   }
 
-  if (storageBackend() === "supabase") {
-    const { data, error } = await db().storage.from(BUCKET).download(filePath);
-    if (error || !data) return null;
-    return {
-      bytes: new Uint8Array(await data.arrayBuffer()),
-      contentType: data.type || contentTypeFor(filePath),
-    };
-  }
-
   try {
     const bytes = await readFile(localPath(filePath));
     return { bytes: new Uint8Array(bytes), contentType: contentTypeFor(filePath) };
@@ -212,11 +178,6 @@ export async function removeFile(filePath: string): Promise<void> {
 
   if (storageBackend() === "neon") {
     await query("delete from rmi_files where path = $1", [filePath]);
-    return;
-  }
-
-  if (storageBackend() === "supabase") {
-    await db().storage.from(BUCKET).remove([filePath]);
     return;
   }
 

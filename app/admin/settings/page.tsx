@@ -28,7 +28,6 @@ import {
 } from "@/lib/rmi/settings";
 import {
   countSamples,
-  legacySummary,
   readTemplate,
   storageBackend,
   storageStatus,
@@ -78,7 +77,7 @@ function Onward({
 export default async function SettingsPage() {
   const scope = await currentScope();
   const backend = storageBackend();
-  const [status, legacy] = await Promise.all([storageStatus(), legacySummary()]);
+  const status = await storageStatus();
 
   // Everything below reads from the database. If the migration has not been run,
   // say so here rather than failing the page on the first missing column.
@@ -115,7 +114,6 @@ export default async function SettingsPage() {
         schemaReady={status?.schemaReady ?? true}
         problem={status?.problem ?? null}
         counts={status?.counts ?? null}
-        legacy={legacy}
       />
       <p className="max-w-[62ch] text-[0.8125rem] leading-relaxed text-forest-900/50">
         This tab is the plumbing: where the data lives and which keys are in play. Everything a
