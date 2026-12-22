@@ -368,7 +368,7 @@ export function ScorecardTab({
                     </td>
                     <td className="py-3.5 pl-3">
                       {primary ? (
-                        <span className="text-[0.8125rem] text-forest-900/50">Auto, from your answers</span>
+                        <span className="text-[0.8125rem] text-forest-900/50">{stakeholder ? "Auto, average of your answers and your stakeholders'" : "Auto, from your answers"}</span>
                       ) : (
                         <input
                           type="number"
