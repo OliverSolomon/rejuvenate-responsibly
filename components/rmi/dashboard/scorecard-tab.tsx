@@ -61,7 +61,141 @@ function Choice<T extends string>({
   );
 }
 
-export function ScorecardTab({
+/**
+ * The consolidated scorecard: both combined readiness figures with their bands,
+ * the currency and the multiplier in force. Shared by the Overview and Scorecard tabs.
+ */
+export function GroupSummary({ view, workspace }: { view: RespondentView; workspace: Workspace }) {
+  const { client, stakeholder } = view.ready;
+  const settings = view.scoring;
+  const country = roadmapFor(workspace.country) ?? roadmapFor("KE")!;
+  const group = sectorGroupOf(workspace.sasb);
+  const cBand = bandFor(client.totals.combined / 100, settings);
+  const sBand = stakeholder ? bandFor(stakeholder.totals.combined / 100, settings) : null;
+
+  return (
+    <section aria-labelledby="scorecard-h" className="flex flex-col gap-4">
+      <div>
+        <p className="eyebrow text-forest-900/45">Consolidated scorecard</p>
+        <h2 id="scorecard-h" className="display mt-1 text-[clamp(1.35rem,2.4vw,1.75rem)]">
+          Group summary
+        </h2>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi
+          label="Clients combined readiness"
+          value={pct(client.totals.combined)}
+          sub={
+            <span className="flex flex-wrap items-center gap-2">
+              <BandChip band={cBand} />
+              <span>{client.answered} of {client.inScope} in scope answered</span>
+            </span>
+          }
+        />
+        <Kpi
+          label="Stakeholders combined readiness"
+          value={stakeholder ? pct(stakeholder.totals.combined) : "Waiting"}
+          sub={
+            stakeholder ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <BandChip band={sBand} />
+                <span>{view.stakeholders.received} of {view.stakeholders.invited} answered</span>
+              </span>
+            ) : view.stakeholders.invited > 0 ? (
+              "Shown once the first stakeholder answers."
+            ) : (
+              "Invite stakeholders from the Stakeholders tab."
+            )
+          }
+        />
+        <Kpi label="Active currency" value={country.currency} sub={`${country.name} default`} />
+        <Kpi
+          label="Dual and impact multiplier"
+          value={`${client.multiplier.toFixed(2)}x`}
+          sub={`${country.code} primary. Set by your adviser.`}
+        />
+      </div>
+      <p className="text-[0.8125rem] leading-relaxed text-forest-900/55">
+        {client.inScope} of {client.total} client questions
+        {stakeholder ? ` and ${stakeholder.inScope} stakeholder questions` : ""} are in scope. Sector group: {group === "ALL" ? "all sectors" : SECTOR_GROUPS[group as keyof typeof SECTOR_GROUPS]}.
+        {cBand && ` Your band: ${BAND_NOTES[cBand]}`}
+      </p>
+    </section>
+  );
+}
+
+/** Every domain, the four pillars and the IFRS S1/S2, climate and group ones, on the shared engine. */
+export function DomainBreakdown({ view }: { view: RespondentView }) {
+  const { client, stakeholder } = view.ready;
+
+  return (
+    <Panel>
+      <PanelHeading
+        eyebrow="Domain breakdown"
+        title="Re-normalised across in-scope items"
+        blurb="Each domain's share of the whole assessment, what you have earned on the main questions and on the follow-ups, and how ready you are within the domain. Questions out of scope or marked N/A are taken out of the pool, so they never count for or against you."
+      />
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-[56rem] text-left text-[0.875rem]">
+          <thead>
+            <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
+              <th scope="col" className="py-2 pr-4 font-medium">Domain</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">In scope</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Clients max</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Base</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Follow-up</th>
+              <th scope="col" className="px-3 py-2 font-medium">Clients readiness</th>
+              <th scope="col" className="px-3 py-2 font-medium">Band</th>
+              <th scope="col" className="py-2 pl-3 font-medium">Stakeholders</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-forest-900/8">
+            {client.domains.map((d) => {
+              const s = stakeholder?.domains.find((x) => x.id === d.id);
+              return (
+                <tr key={d.id} className={d.inScope === 0 ? "text-forest-900/40" : undefined}>
+                  <th scope="row" className="py-3.5 pr-4 font-medium">
+                    {d.title}
+                    {d.kind === "ifrs" && (
+                      <span className="ml-2 rounded-full bg-forest-900/6 px-2 py-0.5 text-[0.6875rem] font-normal text-forest-900/55">
+                        IFRS
+                      </span>
+                    )}
+                    <span className="block text-[0.75rem] font-normal text-forest-900/45">
+                      {d.inScope === 0
+                        ? "Nothing in scope for your profile"
+                        : `${d.answered} of ${d.inScope} answered`}
+                    </span>
+                  </th>
+                  <td className="px-3 py-3.5 text-right tabular-nums">{d.inScope}</td>
+                  <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.max)}</td>
+                  <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.base)}</td>
+                  <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.follow)}</td>
+                  <td className="min-w-40 px-3 py-3.5">
+                    {d.readiness === null ? (
+                      <span className="text-forest-900/40">N/A</span>
+                    ) : (
+                      <Meter value={d.readiness} label={`${d.title} readiness`} />
+                    )}
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <BandChip band={d.band} />
+                  </td>
+                  <td className="py-3.5 pl-3 tabular-nums">
+                    {s?.readiness == null ? "—" : `${s.readiness.toFixed(1)}%`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+/** Readiness by country, with the timeline gap and room for estimates for the other countries in a group. */
+export function GroupTable({
   view,
   workspace,
   onWorkspace,
@@ -72,18 +206,109 @@ export function ScorecardTab({
 }) {
   const { client, stakeholder } = view.ready;
   const settings = view.scoring;
-  const country = roadmapFor(workspace.country) ?? roadmapFor("KE")!;
-  const sector = SASB_OPTIONS.find((o) => o.value === workspace.sasb);
-  const group = sectorGroupOf(workspace.sasb);
-  const isMulti = workspace.footprint === "multi";
-
-  const cBand = bandFor(client.totals.combined / 100, settings);
-  const sBand = stakeholder ? bandFor(stakeholder.totals.combined / 100, settings) : null;
-  // The primary country is scored from the answers. When stakeholders have
-  // answered it is the average of the two views, like the reference model.
+  const set = (patch: Partial<Workspace>) => onWorkspace({ ...workspace, ...patch });
+  const additional = new Set(workspace.additionalCountries ?? []);
   const primaryReadiness = stakeholder
     ? (client.totals.combined + stakeholder.totals.combined) / 2
     : client.totals.combined;
+
+  return (
+    <Panel>
+      <PanelHeading
+        eyebrow="Group"
+        title="Multi-country readiness and timeline gap analysis"
+        blurb="Your primary country is scored from your answers. For the other countries in your group, enter your own estimate of readiness and it is banded the same way."
+      />
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-[52rem] text-left text-[0.875rem]">
+          <thead>
+            <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
+              <th scope="col" className="py-2 pr-4 font-medium">Country or subsidiary</th>
+              <th scope="col" className="px-3 py-2 font-medium">Role</th>
+              <th scope="col" className="px-3 py-2 font-medium">Key timeline and regime</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Readiness</th>
+              <th scope="col" className="px-3 py-2 font-medium">Band</th>
+              <th scope="col" className="py-2 pl-3 font-medium">Estimate for other countries</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-forest-900/8">
+            {ROADMAP.map((r) => {
+              const primary = r.code === (workspace.country ?? "KE");
+              const role = primary
+                ? "Primary reporting country"
+                : additional.has(r.code)
+                  ? "Additional operating country"
+                  : "Not selected";
+              const manual = workspace.countryReadiness?.[r.code];
+              const value = primary ? primaryReadiness : manual;
+              const band = typeof value === "number" ? bandFor(value / 100, settings) : null;
+              return (
+                <tr key={r.code} className={role === "Not selected" ? "text-forest-900/45" : undefined}>
+                  <th scope="row" className="py-3.5 pr-4 font-medium">
+                    {r.name} <span className="font-normal text-forest-900/45">({r.regulator})</span>
+                  </th>
+                  <td className="px-3 py-3.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[0.75rem] ${
+                        primary ? "bg-forest-900 text-bone-50" : "bg-forest-900/6"
+                      }`}
+                    >
+                      {role}
+                    </span>
+                  </td>
+                  <td className="max-w-[26rem] px-3 py-3.5 text-[0.8125rem] leading-snug">{r.timeline}</td>
+                  <td className="px-3 py-3.5 text-right tabular-nums">
+                    {typeof value === "number" ? pct(value) : "—"}
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <BandChip band={band} />
+                  </td>
+                  <td className="py-3.5 pl-3">
+                    {primary ? (
+                      <span className="text-[0.8125rem] text-forest-900/50">{stakeholder ? "Auto, average of your answers and your stakeholders'" : "Auto, from your answers"}</span>
+                    ) : (
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        aria-label={`Estimated readiness for ${r.name}, percent`}
+                        value={manual ?? ""}
+                        onChange={(e) => {
+                          const next = { ...(workspace.countryReadiness ?? {}) };
+                          if (e.target.value === "") delete next[r.code];
+                          else next[r.code] = Math.min(100, Math.max(0, Number(e.target.value)));
+                          set({ countryReadiness: next });
+                        }}
+                        className="h-10 w-28 rounded-xl border border-forest-900/15 bg-bone-50 px-3 text-[16px] tabular-nums focus:border-forest-700 focus:outline-none sm:text-[0.875rem]"
+                        placeholder="%"
+                      />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+export function ScorecardTab({
+  view,
+  workspace,
+  onWorkspace,
+}: {
+  view: RespondentView;
+  workspace: Workspace;
+  onWorkspace: (next: Workspace) => void;
+}) {
+  const country = roadmapFor(workspace.country) ?? roadmapFor("KE")!;
+  const sector = SASB_OPTIONS.find((o) => o.value === workspace.sasb);
+  const isMulti = workspace.footprint === "multi";
+
 
   const set = (patch: Partial<Workspace>) => onWorkspace({ ...workspace, ...patch });
 
@@ -99,54 +324,7 @@ export function ScorecardTab({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* ------------------------------ scorecard ------------------------------ */}
-      <section aria-labelledby="scorecard-h" className="flex flex-col gap-4">
-        <div>
-          <p className="eyebrow text-forest-900/45">Consolidated scorecard</p>
-          <h2 id="scorecard-h" className="display mt-1 text-[clamp(1.35rem,2.4vw,1.75rem)]">
-            Group summary
-          </h2>
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi
-            label="Clients combined readiness"
-            value={pct(client.totals.combined)}
-            sub={
-              <span className="flex flex-wrap items-center gap-2">
-                <BandChip band={cBand} />
-                <span>{client.answered} of {client.inScope} in scope answered</span>
-              </span>
-            }
-          />
-          <Kpi
-            label="Stakeholders combined readiness"
-            value={stakeholder ? pct(stakeholder.totals.combined) : "Waiting"}
-            sub={
-              stakeholder ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  <BandChip band={sBand} />
-                  <span>{view.stakeholders.received} of {view.stakeholders.invited} answered</span>
-                </span>
-              ) : view.stakeholders.invited > 0 ? (
-                "Shown once the first stakeholder answers."
-              ) : (
-                "Invite stakeholders from the Stakeholders tab."
-              )
-            }
-          />
-          <Kpi label="Active currency" value={country.currency} sub={`${country.name} default`} />
-          <Kpi
-            label="Dual and impact multiplier"
-            value={`${client.multiplier.toFixed(2)}x`}
-            sub={`${country.code} primary. Set by your adviser.`}
-          />
-        </div>
-        <p className="text-[0.8125rem] leading-relaxed text-forest-900/55">
-          {client.inScope} of {client.total} client questions
-          {stakeholder ? ` and ${stakeholder.inScope} stakeholder questions` : ""} are in scope. Sector group: {group === "ALL" ? "all sectors" : SECTOR_GROUPS[group as keyof typeof SECTOR_GROUPS]}.
-          {cBand && ` Your band: ${BAND_NOTES[cBand]}`}
-        </p>
-      </section>
+      <GroupSummary view={view} workspace={workspace} />
 
       {/* ------------------------------- profile ------------------------------- */}
       <Panel>
@@ -251,151 +429,9 @@ export function ScorecardTab({
         )}
       </Panel>
 
-      {/* ---------------------------- domain breakdown ------------------------- */}
-      <Panel>
-        <PanelHeading
-          eyebrow="Domain breakdown"
-          title="Re-normalised across in-scope items"
-          blurb="Each domain's share of the whole assessment, what you have earned on the main questions and on the follow-ups, and how ready you are within the domain. Questions out of scope or marked N/A are taken out of the pool, so they never count for or against you."
-        />
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-left text-[0.875rem]">
-            <thead>
-              <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
-                <th scope="col" className="py-2 pr-4 font-medium">Domain</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">In scope</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Clients max</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Base</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Follow-up</th>
-                <th scope="col" className="px-3 py-2 font-medium">Clients readiness</th>
-                <th scope="col" className="px-3 py-2 font-medium">Band</th>
-                <th scope="col" className="py-2 pl-3 font-medium">Stakeholders</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-forest-900/8">
-              {client.domains.map((d) => {
-                const s = stakeholder?.domains.find((x) => x.id === d.id);
-                return (
-                  <tr key={d.id} className={d.inScope === 0 ? "text-forest-900/40" : undefined}>
-                    <th scope="row" className="py-3.5 pr-4 font-medium">
-                      {d.title}
-                      {d.kind === "ifrs" && (
-                        <span className="ml-2 rounded-full bg-forest-900/6 px-2 py-0.5 text-[0.6875rem] font-normal text-forest-900/55">
-                          IFRS
-                        </span>
-                      )}
-                      <span className="block text-[0.75rem] font-normal text-forest-900/45">
-                        {d.inScope === 0
-                          ? "Nothing in scope for your profile"
-                          : `${d.answered} of ${d.inScope} answered`}
-                      </span>
-                    </th>
-                    <td className="px-3 py-3.5 text-right tabular-nums">{d.inScope}</td>
-                    <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.max)}</td>
-                    <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.base)}</td>
-                    <td className="px-3 py-3.5 text-right tabular-nums">{pct(d.follow)}</td>
-                    <td className="min-w-40 px-3 py-3.5">
-                      {d.readiness === null ? (
-                        <span className="text-forest-900/40">N/A</span>
-                      ) : (
-                        <Meter value={d.readiness} label={`${d.title} readiness`} />
-                      )}
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <BandChip band={d.band} />
-                    </td>
-                    <td className="py-3.5 pl-3 tabular-nums">
-                      {s?.readiness == null ? "—" : `${s.readiness.toFixed(1)}%`}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+      <DomainBreakdown view={view} />
 
-      {/* ------------------------------ group table ---------------------------- */}
-      <Panel>
-        <PanelHeading
-          eyebrow="Group"
-          title="Multi-country readiness and timeline gap analysis"
-          blurb="Your primary country is scored from your answers. For the other countries in your group, enter your own estimate of readiness and it is banded the same way."
-        />
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[52rem] text-left text-[0.875rem]">
-            <thead>
-              <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
-                <th scope="col" className="py-2 pr-4 font-medium">Country or subsidiary</th>
-                <th scope="col" className="px-3 py-2 font-medium">Role</th>
-                <th scope="col" className="px-3 py-2 font-medium">Key timeline and regime</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Readiness</th>
-                <th scope="col" className="px-3 py-2 font-medium">Band</th>
-                <th scope="col" className="py-2 pl-3 font-medium">Estimate for other countries</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-forest-900/8">
-              {ROADMAP.map((r) => {
-                const primary = r.code === (workspace.country ?? "KE");
-                const role = primary
-                  ? "Primary reporting country"
-                  : additional.has(r.code)
-                    ? "Additional operating country"
-                    : "Not selected";
-                const manual = workspace.countryReadiness?.[r.code];
-                const value = primary ? primaryReadiness : manual;
-                const band = typeof value === "number" ? bandFor(value / 100, settings) : null;
-                return (
-                  <tr key={r.code} className={role === "Not selected" ? "text-forest-900/45" : undefined}>
-                    <th scope="row" className="py-3.5 pr-4 font-medium">
-                      {r.name} <span className="font-normal text-forest-900/45">({r.regulator})</span>
-                    </th>
-                    <td className="px-3 py-3.5">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[0.75rem] ${
-                          primary ? "bg-forest-900 text-bone-50" : "bg-forest-900/6"
-                        }`}
-                      >
-                        {role}
-                      </span>
-                    </td>
-                    <td className="max-w-[26rem] px-3 py-3.5 text-[0.8125rem] leading-snug">{r.timeline}</td>
-                    <td className="px-3 py-3.5 text-right tabular-nums">
-                      {typeof value === "number" ? pct(value) : "—"}
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <BandChip band={band} />
-                    </td>
-                    <td className="py-3.5 pl-3">
-                      {primary ? (
-                        <span className="text-[0.8125rem] text-forest-900/50">{stakeholder ? "Auto, average of your answers and your stakeholders'" : "Auto, from your answers"}</span>
-                      ) : (
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          max={100}
-                          step={0.1}
-                          aria-label={`Estimated readiness for ${r.name}, percent`}
-                          value={manual ?? ""}
-                          onChange={(e) => {
-                            const next = { ...(workspace.countryReadiness ?? {}) };
-                            if (e.target.value === "") delete next[r.code];
-                            else next[r.code] = Math.min(100, Math.max(0, Number(e.target.value)));
-                            set({ countryReadiness: next });
-                          }}
-                          className="h-10 w-28 rounded-xl border border-forest-900/15 bg-bone-50 px-3 text-[16px] tabular-nums focus:border-forest-700 focus:outline-none sm:text-[0.875rem]"
-                          placeholder="%"
-                        />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+      <GroupTable view={view} workspace={workspace} onWorkspace={onWorkspace} />
     </div>
   );
 }

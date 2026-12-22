@@ -2,7 +2,9 @@
  * Brings the demo and sample organisations up to date with the IFRS S1/S2
  * readiness module: answers to the East African questions (Yes, Partial, No,
  * N/A, with a few document references), an entity profile (country, footprint,
- * materiality, SASB industry), and the same answers on stakeholder responses.
+ * materiality, SASB industry), the same answers on stakeholder responses, and
+ * a GHG inventory, climate exposure figures and estimates for the other countries
+ * of a group, so the Overview, Scorecard and GHG tracker are not empty.
  *
  * Unlike seed-demo-orgs this is additive. It never deletes a row, never touches
  * a report, payment or the four-pillar answers, and never touches an
@@ -17,7 +19,7 @@
 import { EA_CLIENT_QUESTIONS, EA_STAKEHOLDER_QUESTIONS } from "../lib/rmi/ea-questions";
 import type { Answer, Answers } from "../lib/rmi/answers";
 import { query } from "../lib/rmi/pg";
-import { SASB_OPTIONS, type Workspace } from "../lib/rmi/workspace";
+import { SASB_OPTIONS, hasClimateData, type Workspace } from "../lib/rmi/workspace";
 
 const dry = process.argv.includes("--dry");
 
@@ -137,6 +139,63 @@ for (const row of rows) {
   ]);
 }
 
+/* ------------------------------ climate figures ----------------------------- */
+
+function climateFor(id: string, ws: Workspace): Workspace {
+  const h = hash(id);
+  const size = 0.4 + (h % 17) / 10; // 0.4 to 2.0
+  const round = (n: number) => Math.round(n);
+  const fig = (curr: number, cut = 1.08 + (h % 5) / 40) => ({ base: round(curr * cut), curr: round(curr) });
+  const financed = ws.sasb === "FN-CB" || ws.sasb === "FN-IN" || ws.sasb === "FN-AC";
+  const ghg = {
+    s1: fig(1850 * size),
+    s2loc: fig(2400 * size),
+    s2mkt: fig(2150 * size),
+    s3up: fig(5200 * size, 1.05),
+    s3dn: fig(3100 * size, 1.04),
+    fin: financed ? fig(14800 * size, 1.06) : { base: 0, curr: 0 },
+    off: { base: 0, curr: round(300 * size) },
+  };
+  const exposure = {
+    phys: { amount: round(42_000_000 * size), share: 18 + (h % 20), horizon: "Short, medium and long term" },
+    tran: { amount: round(28_000_000 * size), share: 12 + (h % 15), horizon: "Policy, technology and market" },
+    opp: { amount: round(35_000_000 * size), share: 20 + (h % 25), horizon: "Current and planned" },
+    capex: { amount: round(9_500_000 * size), share: 6 + (h % 9), horizon: "This reporting period" },
+    icp: { amount: 25 + (h % 4) * 10, share: 0, horizon: "Rate used in decisions" },
+  };
+  const countryReadiness: Record<string, number> = {};
+  (ws.additionalCountries ?? []).forEach((code, k) => {
+    countryReadiness[code] = Math.round((28 + ((h + k * 13) % 50)) * 10) / 10;
+  });
+  return {
+    ...ws,
+    consolidation: ws.consolidation ?? (h % 2 ? "operational" : "financial"),
+    ghg,
+    exposure,
+    countryReadiness: { ...countryReadiness, ...(ws.countryReadiness ?? {}) },
+  };
+}
+
+let touchedClimate = 0;
+const wsRows = (
+  await query<{ id: string; workspace: Workspace | null }>(
+    `select id, workspace from rmi_assessments
+      where (id like 'RMI-DEMO%' or sample = true) and status = 'submitted'
+      order by id`,
+  )
+).rows;
+for (const row of wsRows) {
+  const ws = row.workspace ?? {};
+  if (hasClimateData(ws)) continue;
+  touchedClimate += 1;
+  console.log(`${dry ? "would add" : "adding"} climate figures  ${row.id}`);
+  if (dry) continue;
+  await query(`update rmi_assessments set workspace = $2::jsonb where id = $1`, [
+    row.id,
+    JSON.stringify({ ...climateFor(row.id, ws), updatedAt: new Date().toISOString() }),
+  ]);
+}
+
 type Resp = { id: string; assessment_id: string; answers: Answers | null };
 const responses = (
   await query<Resp>(
@@ -158,6 +217,6 @@ for (const r of responses) {
 }
 
 console.log(
-  `${dry ? "Dry run: " : ""}${touchedAssessments} organisations and ${touchedResponses} stakeholder responses ${dry ? "would be" : "were"} updated.`,
+  `${dry ? "Dry run: " : ""}${touchedAssessments} organisations and ${touchedResponses} stakeholder responses ${dry ? "would be" : "were"} updated, and climate figures ${dry ? "would be added" : "added"} to ${touchedClimate}.`,
 );
 process.exit(0);

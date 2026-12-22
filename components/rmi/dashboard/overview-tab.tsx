@@ -7,8 +7,10 @@ import { cbkScore, greenShare } from "@/lib/rmi/cbk";
 import { ROADMAP, roadmapFor } from "@/lib/rmi/roadmap";
 import type { RespondentView } from "@/lib/rmi/respondent-dashboard";
 import type { Workspace } from "@/lib/rmi/workspace";
-import { Empty, Kpi, LevelChip, Meter, Panel, PanelHeading, RagChip, pts } from "./bits";
+import { changePct, ghgTotals, hasClimateData } from "@/lib/rmi/workspace";
+import { BandChip, Empty, Kpi, LevelChip, Meter, Panel, PanelHeading, RagChip, pts } from "./bits";
 import { PillarRadar } from "./pillar-radar";
+import { DomainBreakdown, GroupSummary, GroupTable } from "./scorecard-tab";
 
 type Score = NonNullable<RespondentView["score"]>;
 
@@ -18,6 +20,7 @@ export function OverviewTab({
   documented,
   workspace,
   onCountry,
+  onWorkspace,
   onOpenTab,
 }: {
   view: RespondentView;
@@ -25,7 +28,8 @@ export function OverviewTab({
   documented: number;
   workspace: Workspace;
   onCountry: (code: string) => void;
-  onOpenTab: (tab: "cbk") => void;
+  onWorkspace: (next: Workspace) => void;
+  onOpenTab: (tab: "cbk" | "climate") => void;
 }) {
   const { stakeholders: st } = view;
   const affirmed = view.evidence.length;
@@ -46,6 +50,15 @@ export function OverviewTab({
   const country = roadmapFor(workspace.country);
   const cbk = cbkScore(workspace.cbk);
   const green = greenShare(workspace.cbk);
+
+  // The three domains beyond the four pillars: IFRS S1/S2 readiness, climate
+  // metrics and group coordination. They come from the shared readiness engine.
+  const { client: ready, stakeholder: readyStake } = view.ready;
+  const extraDomains = ready.domains.filter((d) => d.kind === "ifrs");
+  const climateReadiness = ready.domains.find((d) => d.id === "climate")?.readiness ?? null;
+  const ghgTot = ghgTotals(workspace.ghg);
+  const ghgChange = changePct(ghgTot.gtot.base, ghgTot.gtot.curr);
+  const tonnes = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 
   return (
     <div className="flex flex-col gap-6">
@@ -82,6 +95,8 @@ export function OverviewTab({
           }
         />
       </div>
+
+      <GroupSummary view={view} workspace={workspace} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <Panel className="flex flex-col items-center gap-6 text-center">
@@ -128,17 +143,17 @@ export function OverviewTab({
         <PanelHeading
           eyebrow="Breakdown"
           title="Pillar by pillar"
-          blurb="Coverage is how many practices exist. Depth is how many go the extra step. The score is the average of the two."
+          blurb="The four pillars, then the IFRS S1/S2 readiness, climate metrics and group domains. For a pillar, coverage is how many practices exist, depth is how many go the extra step, and the score is the average of the two. For the IFRS domains the figure is readiness, re-normalised over what is in scope for you."
         />
         <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-[0.875rem]">
+          <table className="w-full min-w-[44rem] text-left text-[0.875rem]">
             <thead>
               <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
                 <th scope="col" className="py-2 pr-4 font-medium">Pillar</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Coverage</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Depth</th>
-                <th scope="col" className="px-3 py-2 font-medium">Score</th>
-                <th scope="col" className="px-3 py-2 font-medium">Level</th>
+                <th scope="col" className="px-3 py-2 font-medium">Score or readiness</th>
+                <th scope="col" className="px-3 py-2 font-medium">Level or band</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Stakeholders</th>
                 <th scope="col" className="py-2 pl-3 text-right font-medium">Gap</th>
               </tr>
@@ -168,10 +183,118 @@ export function OverviewTab({
                   </td>
                 </tr>
               ))}
+              {extraDomains.length > 0 && (
+                <tr>
+                  <th
+                    scope="rowgroup"
+                    colSpan={7}
+                    className="bg-forest-900/[0.03] px-3 py-2 text-left text-[0.6875rem] font-medium tracking-wide text-forest-900/55 uppercase"
+                  >
+                    IFRS S1/S2, climate and group domains
+                  </th>
+                </tr>
+              )}
+              {extraDomains.map((d) => {
+                const sd = readyStake?.domains.find((x) => x.id === d.id);
+                const gapPts = d.readiness !== null && sd?.readiness != null ? d.readiness - sd.readiness : null;
+                return (
+                  <tr key={d.id} className={d.inScope === 0 ? "text-forest-900/40" : undefined}>
+                    <th scope="row" className="py-3.5 pr-4 font-medium">
+                      {d.title}
+                      <span className="ml-2 rounded-full bg-forest-900/6 px-2 py-0.5 text-[0.6875rem] font-normal text-forest-900/55">
+                        IFRS
+                      </span>
+                      <span className="block text-[0.75rem] font-normal text-forest-900/45">
+                        {d.inScope === 0
+                          ? "Nothing in scope for your profile"
+                          : `${d.answered} of ${d.inScope} answered`}
+                      </span>
+                    </th>
+                    <td className="px-3 py-3.5 text-right tabular-nums text-forest-900/35">—</td>
+                    <td className="px-3 py-3.5 text-right tabular-nums text-forest-900/35">—</td>
+                    <td className="min-w-40 px-3 py-3.5">
+                      {d.readiness === null ? (
+                        <span className="text-forest-900/40">N/A</span>
+                      ) : (
+                        <Meter value={d.readiness} label={`${d.title} readiness`} />
+                      )}
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <BandChip band={d.band} />
+                    </td>
+                    <td className="px-3 py-3.5 text-right tabular-nums">
+                      {sd?.readiness == null ? "—" : Math.round(sd.readiness)}
+                    </td>
+                    <td className="py-3.5 pl-3 text-right tabular-nums">
+                      {gapPts === null ? "—" : pts(gapPts)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </Panel>
+
+      <DomainBreakdown view={view} />
+
+      <Panel>
+        <PanelHeading
+          eyebrow="GHG and climate"
+          title="GHG and Climate Tracker"
+          blurb="Gross emissions by scope against your base year, from the figures you enter on the tracker, beside how ready you are on IFRS S2 climate metrics."
+          aside={
+            <Button variant="ghost" size="sm" onClick={() => onOpenTab("climate")}>
+              Open the tracker
+            </Button>
+          }
+        />
+        {hasClimateData(workspace) ? (
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Kpi
+              label="Total gross emissions"
+              value={tonnes(ghgTot.gtot.curr)}
+              unit="tCO2e"
+              sub="Scope 1, scope 2 location-based, scope 3 and financed"
+            />
+            <Kpi
+              label="Change on base year"
+              value={
+                ghgChange === null
+                  ? "—"
+                  : `${ghgChange > 0 ? "+" : ghgChange < 0 ? "−" : ""}${Math.abs(ghgChange).toFixed(1)}%`
+              }
+              sub={
+                ghgTot.gtot.base
+                  ? `Base year ${tonnes(ghgTot.gtot.base)} tCO2e`
+                  : "Enter a base year to compare"
+              }
+            />
+            <Kpi
+              label="Scope 3 share"
+              value={
+                ghgTot.gtot.curr > 0
+                  ? `${((ghgTot.s3tot.curr / ghgTot.gtot.curr) * 100).toFixed(1)}%`
+                  : "—"
+              }
+              sub={`${tonnes(ghgTot.s3tot.curr)} tCO2e across the value chain`}
+            />
+            <Kpi
+              label="Climate readiness"
+              value={climateReadiness === null ? "—" : `${climateReadiness.toFixed(1)}%`}
+              sub="IFRS S2 climate measurement and metrics"
+            />
+          </div>
+        ) : (
+          <div className="mt-6">
+            <Empty>
+              No emissions figures entered yet. Open the tracker to add your base year and current figures.
+            </Empty>
+          </div>
+        )}
+      </Panel>
+
+      <GroupTable view={view} workspace={workspace} onWorkspace={onWorkspace} />
 
       {workspace.cbk?.applies && (
         <Panel>

@@ -439,6 +439,7 @@ export function RespondentDashboard({
                 onCountry={(country) =>
                   changeWorkspace({ ...workspace, country })
                 }
+                onWorkspace={changeWorkspace}
                 onOpenTab={(id) => select(id)}
               />
             )}
