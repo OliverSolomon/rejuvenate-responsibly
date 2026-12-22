@@ -91,7 +91,8 @@ function entityFor(id: string, sector: string, existing: Workspace | null): Work
     SASB_OPTIONS.find((o) => /energy|power|utilit/.test(text) && o.value === "IF-EU") ??
     SASB_OPTIONS.find((o) => /agri|food|farm/.test(text) && o.value === "FB-AG") ??
     SASB_OPTIONS.find((o) => /mining|steel|cement|construct/.test(text) && o.value === "EM-CM");
-  const multi = h % 3 === 0;
+  // The two demo organisations are groups, so the group domain and the country table have something to show.
+  const multi = h % 3 === 0 || id.startsWith("RMI-DEMO");
   return {
     country,
     footprint: multi ? "multi" : "single",
