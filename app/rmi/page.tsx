@@ -88,7 +88,7 @@ export default function RmiPage() {
                 Gold tier · Highly aligned with NSE disclosure guidance
               </p>
               <ul className="mt-8 grid grid-cols-2 gap-3">
-                {SECTIONS.map((s) => (
+                {SECTIONS.filter((s) => s.kind === "pillar").map((s) => (
                   <li
                     key={s.id}
                     className="rounded-xl border border-bone-50/10 bg-forest-900/40 px-4 py-3 text-[0.8125rem] text-bone-100/70"

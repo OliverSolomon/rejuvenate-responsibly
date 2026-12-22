@@ -1,9 +1,12 @@
+import { baseResponse, followResponse, hasEvidence } from "./answers";
 import { consolidateStakeholders } from "./consolidate";
 import { humanize } from "./humanizer";
 import { chat, OpenRouterError, type ChatMessage } from "./openrouter";
 import { SECTIONS, questionsFor } from "./questions";
 import { perceptionGap, scoreAssessment, type Answers } from "./scoring";
-import { openRouterConfig, recordCredits } from "./settings";
+import { context, entityOf, readinessFor, type Context } from "./readiness";
+import { bandFor, DEFAULT_SCORING } from "./scoring-settings";
+import { openRouterConfig, recordCredits, scoringFor } from "./settings";
 import type { Assessment, StakeholderResponse } from "./store";
 
 /**
@@ -27,16 +30,11 @@ function answerDigest(answers: Answers, audience: "client" | "stakeholder"): str
       .filter((q) => q.section === section.id)
       .map((q) => {
         const a = answers[q.id];
-        const base = a?.base === true ? "yes" : a?.base === false ? "no" : "unanswered";
+        const base = baseResponse(a) ?? "unanswered";
         const depth =
-          a?.base === true && q.followUp
-            ? a.followUp === true
-              ? "yes"
-              : a.followUp === false
-                ? "no"
-                : "unanswered"
-            : "n/a";
-        return `- ${q.topic} | practice: ${base} | evidence: ${depth} | ${q.sdg ?? ""} ${q.gri ?? ""}`.trim();
+          (base === "yes" || base === "partial") && q.followUp ? (followResponse(a) ?? "unanswered") : "n/a";
+        const proof = hasEvidence(a) ? " | proof logged" : "";
+        return `- ${q.topic} | practice: ${base} | depth: ${depth}${proof} | ${q.ref}`.trim();
       })
       .join("\n");
     return `### ${section.title}\n${rows}`;
@@ -80,12 +78,23 @@ export type Message = ChatMessage;
 export function buildMessages(
   assessment: Assessment,
   stakeholders: StakeholderResponse[],
+  ctx: Context = context(entityOf(assessment.workspace), DEFAULT_SCORING),
 ): Message[] {
-  const scored = scoreAssessment(assessment.answers, "client");
+  const scored = scoreAssessment(assessment.answers, "client", ctx);
+  const ready = readinessFor(assessment.answers, "client", ctx);
+  const readyBand = bandFor(ready.totals.combined / 100, ctx.settings) ?? "Baseline";
+  const readinessNote = [
+    `Combined readiness across all in-scope domains: ${Math.round(ready.totals.combined)}/100, band ${readyBand}.`,
+    ...ready.domains
+      .filter((d) => d.kind === "ifrs" && d.inScope > 0)
+      .map((d) => `${d.title}: ${d.readiness === null ? "n/a" : Math.round(d.readiness)}/100 (${d.answered} of ${d.inScope} answered)`),
+    ...ready.gaps.slice(0, 5).map((g) => `Top gap: ${g.topic} (${g.ref}), ${g.points} points`),
+    `Evidence logged for ${ready.evidence.reduce((a, e) => a + e.withEvidence, 0)} of ${ready.evidence.reduce((a, e) => a + e.affirmed, 0)} affirmative answers.`,
+  ].join("\n");
 
   let gapNote = "";
   if (stakeholders.length > 0) {
-    const theirs = scoreAssessment(consolidateStakeholders(stakeholders), "stakeholder");
+    const theirs = scoreAssessment(consolidateStakeholders(stakeholders), "stakeholder", ctx);
     gapNote = perceptionGap(scored, theirs)
       .map(
         (g) =>
@@ -160,6 +169,9 @@ ${scored.gaps.slice(0, 10).map((g) => `- ${g.topic}: ${g.question}`).join("\n") 
 PRACTICES WITHOUT EVIDENCE (answered yes, follow-up no)
 ${scored.nearMisses.slice(0, 10).map((g) => `- ${g.topic}: ${g.followUp}`).join("\n") || "- none"}
 
+IFRS S1/S2 READINESS (East African module, answers outside the four pillars)
+${readinessNote}
+
 STAKEHOLDER VIEW
 ${stakeholderDigest(stakeholders)}
 ${gapNote ? `\nPERCEPTION GAP BY PILLAR\n${gapNote}` : ""}
@@ -188,7 +200,11 @@ export async function generateReport(
       await chat({
         apiKey: config.apiKey,
         model: config.draftModel,
-        messages: buildMessages(assessment, stakeholders),
+        messages: buildMessages(
+          assessment,
+          stakeholders,
+          context(entityOf(assessment.workspace), await scoringFor(assessment.companyId)),
+        ),
         temperature: 0.4,
       }),
     );

@@ -6,7 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ReportDialog, reportLabel, useReportAccess } from "../report-access";
 import { cbkScore } from "@/lib/rmi/cbk";
-import type { RespondentView } from "@/lib/rmi/respondent-dashboard";
+import {
+  withBase,
+  withFollow,
+  type Answers,
+  type EvidenceFile,
+  type Response,
+} from "@/lib/rmi/answers";
+import { computeLive, type RespondentView } from "@/lib/rmi/respondent-dashboard";
 import { SECTIONS } from "@/lib/rmi/questions";
 import { hasClimateData, type Workspace } from "@/lib/rmi/workspace";
 import type { Session } from "../use-assessment";
@@ -17,6 +24,8 @@ import { CbkTab } from "./cbk-tab";
 import { ClimateTab } from "./climate-tab";
 import { GapsTab } from "./gaps-tab";
 import { OverviewTab } from "./overview-tab";
+import { QuestionsTab } from "./questions-tab";
+import { ScorecardTab } from "./scorecard-tab";
 import {
   DashboardShell,
   Icon,
@@ -34,19 +43,29 @@ const TABS = [
     blurb: "Your score, how it breaks down, and what to do next.",
   },
   {
+    id: "scorecard",
+    label: "Scorecard",
+    blurb: "Your consolidated scorecard and group summary, by domain and by country.",
+  },
+  {
+    id: "questions",
+    label: "Questionnaire",
+    blurb: "Every question with what it answers to, whether it is in scope, and room for proof.",
+  },
+  {
     id: "gaps",
-    label: "Gaps",
-    blurb: "Where you said no, ranked by how much each one is costing you.",
+    label: "Top gaps",
+    blurb: "The ten readiness gaps costing you most, and everything else you can still win.",
   },
   {
     id: "audit",
-    label: "Audit trail",
-    blurb: "Record where the proof for each yes can be found.",
+    label: "Assurance and audit trail",
+    blurb: "Evidence coverage by domain, your assurance track, and where the proof for each answer lives.",
   },
   {
     id: "climate",
-    label: "Climate",
-    blurb: "Emissions, energy and targets for your climate disclosure.",
+    label: "GHG and Climate Tracker",
+    blurb: "Gross emissions, climate exposure, capital deployed and internal carbon price, as IFRS S2 asks.",
   },
   {
     id: "cbk",
@@ -66,7 +85,7 @@ type TabId = (typeof TABS)[number]["id"];
 const isTab = (v: unknown): v is TabId => TABS.some((t) => t.id === v);
 
 export function RespondentDashboard({
-  view,
+  view: initial,
   signedIn = false,
   accountLabel = null,
   initialTab,
@@ -81,16 +100,43 @@ export function RespondentDashboard({
   /** Open the report dialog straight away, as when returning from the payment page. */
   openReport?: boolean;
 }) {
-  const submitted = Boolean(view.status === "submitted" && view.score);
+  const submitted = Boolean(initial.status === "submitted" && initial.score);
   const [tab, setTab] = useState<TabId>(
     isTab(initialTab) && submitted ? initialTab : "overview",
   );
 
-  const [refs, setRefs] = useState<Record<string, string>>(() =>
-    Object.fromEntries(view.evidence.map((e) => [e.id, e.evidenceRef])),
+  const [answers, setAnswers] = useState<Answers>(initial.answers);
+  const [workspace, setWorkspace] = useState<Workspace>(initial.workspace);
+  const saver = useDashboardSaver(initial.id, initial.token);
+
+  // Everything that follows from the answers is worked out again here on each
+  // edit, with the same pure function the server used to render the page, so
+  // every tab moves as soon as an answer or the entity profile changes.
+  const view: RespondentView = useMemo(() => {
+    const live = computeLive({
+      answers,
+      stakeholderAnswers: initial.stakeholderAnswers,
+      workspace,
+      scoring: initial.scoring,
+      submitted: initial.status === "submitted",
+    });
+    return {
+      ...initial,
+      ...live,
+      answers,
+      workspace,
+      stakeholders: {
+        ...initial.stakeholders,
+        consensus: live.consensus,
+        perceptionGap: live.perceptionGap,
+      },
+    };
+  }, [initial, answers, workspace]);
+
+  const refs = useMemo(
+    () => Object.fromEntries(view.evidence.map((e) => [e.id, answers[e.id]?.evidenceRef ?? ""])),
+    [view.evidence, answers],
   );
-  const [workspace, setWorkspace] = useState<Workspace>(view.workspace);
-  const saver = useDashboardSaver(view.id, view.token);
 
   const editHref = `/rmi/assessment?id=${view.id}&t=${view.token}`;
   const session: Session = useMemo(
@@ -109,14 +155,42 @@ export function RespondentDashboard({
     openReport,
   );
 
-  const documented = view.evidence.filter((e) =>
-    (refs[e.id] ?? "").trim(),
+  const documented = view.evidence.filter(
+    (e) => e.evidenceRef.trim() || e.files.length > 0,
   ).length;
   const cbkResult = cbkScore(workspace.cbk);
 
   function changeRef(questionId: string, text: string) {
-    setRefs((prev) => ({ ...prev, [questionId]: text }));
+    setAnswers((prev) => {
+      const cur = prev[questionId];
+      if (!cur) return prev;
+      const next = { ...cur };
+      if (text.trim()) next.evidenceRef = text;
+      else delete next.evidenceRef;
+      return { ...prev, [questionId]: next };
+    });
     saver.saveEvidence(questionId, text.trim());
+  }
+
+  function changeFiles(questionId: string, files: EvidenceFile[]) {
+    setAnswers((prev) => {
+      const cur = prev[questionId];
+      if (!cur) return prev;
+      const next = { ...cur };
+      if (files.length) next.evidence = files;
+      else delete next.evidence;
+      return { ...prev, [questionId]: next };
+    });
+  }
+
+  function changeBase(questionId: string, value: Response) {
+    setAnswers((prev) => ({ ...prev, [questionId]: withBase(prev[questionId], value) }));
+    saver.saveAnswer(questionId, { base: value });
+  }
+
+  function changeFollow(questionId: string, value: Response) {
+    setAnswers((prev) => ({ ...prev, [questionId]: withFollow(prev[questionId], value) }));
+    saver.saveAnswer(questionId, { follow: value });
   }
 
   function changeWorkspace(next: Workspace) {
@@ -177,10 +251,18 @@ export function RespondentDashboard({
       label: "Assessment",
       items: [
         { id: "overview", label: "Overview", icon: "overview" },
-        { id: "gaps", label: "Gaps", icon: "gaps", disabled: lock },
+        { id: "scorecard", label: "Scorecard", icon: "overview", disabled: lock },
+        {
+          id: "questions",
+          label: "Questionnaire",
+          icon: "edit",
+          disabled: lock,
+          meta: `${view.ready.client.answered}/${view.ready.client.inScope}`,
+        },
+        { id: "gaps", label: "Top gaps", icon: "gaps", disabled: lock },
         {
           id: "audit",
-          label: "Audit trail",
+          label: "Assurance and audit trail",
           icon: "audit",
           disabled: lock,
           meta:
@@ -195,7 +277,7 @@ export function RespondentDashboard({
       items: [
         {
           id: "climate",
-          label: "Climate",
+          label: "GHG and Climate Tracker",
           icon: "climate",
           disabled: lock,
           dot: hasClimateData(workspace),
@@ -360,12 +442,29 @@ export function RespondentDashboard({
                 onOpenTab={(id) => select(id)}
               />
             )}
+            {tab === "scorecard" && (
+              <ScorecardTab view={view} workspace={workspace} onWorkspace={changeWorkspace} />
+            )}
+            {tab === "questions" && (
+              <QuestionsTab
+                view={view}
+                answers={answers}
+                editable={submitted}
+                onBase={changeBase}
+                onFollow={changeFollow}
+                onRef={changeRef}
+                onFiles={changeFiles}
+                onCommit={() => void saver.flush()}
+              />
+            )}
             {tab === "gaps" && <GapsTab view={view} />}
             {tab === "audit" && (
               <AuditTab
                 view={view}
+                workspace={workspace}
                 refs={refs}
                 onRef={changeRef}
+                onFiles={changeFiles}
                 onCommit={() => void saver.flush()}
               />
             )}

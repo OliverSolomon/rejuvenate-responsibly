@@ -12,7 +12,9 @@ import { useAssessment, type Profile } from "./use-assessment";
 import { ReferenceCard } from "./reference-card";
 import { LogoField } from "./logo-field";
 import { Button } from "@/components/ui/button";
+import { isAnswered } from "@/lib/rmi/answers";
 import { SECTIONS, SECTION_ORDER, type SectionId } from "@/lib/rmi/questions";
+import type { Entity } from "@/lib/rmi/readiness";
 import { scoreAssessment } from "@/lib/rmi/scoring";
 import { ROADMAP, roadmapFor } from "@/lib/rmi/roadmap";
 import {
@@ -42,7 +44,10 @@ export function AssessmentFlow({
   resumeWith,
   prefill,
   lockContact,
+  entity,
 }: {
+  /** For a stakeholder survey: what applies to the organisation being asked about. */
+  entity?: Entity;
   audience?: "client" | "stakeholder";
   reference?: string;
   resumeWith?: { id: string; token: string };
@@ -54,7 +59,9 @@ export function AssessmentFlow({
   const storageKey = `rmi:${audience}:${reference ?? "default"}`;
   // An assessment opened from its own link keeps whatever contact it was started with.
   const locked = resumeWith ? undefined : lockContact;
-  const a = useAssessment(audience, storageKey, resumeWith, prefill, locked);
+  const a = useAssessment(audience, storageKey, resumeWith, prefill, locked, entity);
+  // Questions that do not apply to this entity are left out unless the person asks to see them.
+  const [showOut, setShowOut] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   // Someone who arrived signed in is already known. Anyone else logs in with a code when they ask for their score.
@@ -88,21 +95,28 @@ export function AssessmentFlow({
   const counts = useMemo(() => {
     const out = {} as Record<SectionId, { answered: number; total: number }>;
     for (const id of SECTION_ORDER) {
-      const qs = a.questions.filter((x) => x.section === id);
+      const qs = a.scoped.filter((x) => x.section === id);
       out[id] = {
         total: qs.length,
-        answered: qs.filter((x) => a.answers[x.id]?.base != null).length,
+        answered: qs.filter((x) => isAnswered(a.answers[x.id])).length,
       };
     }
     return out;
-  }, [a.questions, a.answers]);
+  }, [a.scoped, a.answers]);
+
+  // A section with nothing in scope, such as the group questions for a single-country entity, is not shown.
+  const shownSections = useMemo(
+    () => SECTIONS.filter((s) => counts[s.id].total > 0 || showOut),
+    [counts, showOut],
+  );
+  const outCount = a.questions.length - a.scoped.length;
 
   const unanswered = useMemo(
-    () => a.questions.filter((q) => a.answers[q.id]?.base == null),
-    [a.questions, a.answers],
+    () => a.scoped.filter((q) => !isAnswered(a.answers[q.id])),
+    [a.scoped, a.answers],
   );
 
-  const pct = Math.round((a.answeredCount / a.questions.length) * 100);
+  const pct = a.scoped.length ? Math.round((a.answeredCount / a.scoped.length) * 100) : 0;
 
   // Highlight whichever section is currently under the sticky header.
   useEffect(() => {
@@ -141,7 +155,7 @@ export function AssessmentFlow({
   const submit = useCallback(async () => {
     setSubmitting(true);
     setError(null);
-    const scored = scoreAssessment(a.answers, audience);
+    const scored = scoreAssessment(a.answers, audience, a.ctx);
     const score = {
       overall: scored.overall,
       coverage: scored.coverage,
@@ -319,7 +333,7 @@ export function AssessmentFlow({
                 : (SECTIONS.find((s) => s.id === activeSection)?.title ?? "Assessment")}
           </p>
           <p className="shrink-0 text-[0.8125rem] tabular-nums text-forest-900/50">
-            {a.answeredCount} of {a.questions.length} answered
+            {a.answeredCount} of {a.scoped.length} answered
           </p>
         </div>
         <div className="mx-auto mt-2.5 h-1 max-w-6xl overflow-hidden rounded-full bg-forest-900/10">
@@ -340,7 +354,7 @@ export function AssessmentFlow({
             ...(audience === "client"
               ? [{ id: "stakeholders", label: "Stakeholders", answered: Math.min(1, invitedCount), total: 1 }]
               : []),
-            ...SECTIONS.map((sec) => ({
+            ...shownSections.map((sec) => ({
               id: sec.id,
               label: sec.short,
               answered: counts[sec.id].answered,
@@ -397,8 +411,8 @@ export function AssessmentFlow({
           </h1>
           <p className="mt-4 max-w-[58ch] text-[1.0625rem] leading-relaxed text-forest-900/65">
             {audience === "client"
-              ? `${a.questions.length} yes or no questions across four pillars, all on this one page. Answer them in any order and every answer saves as you give it. We email you a reference and a link, so you can stop whenever and pick it up from any device.`
-              : `${a.questions.length} yes or no questions, all on this one page. Answer them in any order. Your responses are reported in aggregate and never attributed to you by name.`}
+              ? `${a.scoped.length} questions across the four RMI pillars and the East African IFRS S1/S2 module, all on this one page. Answer yes, partial, no or not applicable, in any order, and every answer saves as you give it. Attach proof to anything you claim. We email you a reference and a link, so you can stop whenever and pick it up from any device.`
+              : `${a.scoped.length} questions, all on this one page. Answer them in any order. Your responses are reported in aggregate and never attributed to you by name.`}
           </p>
         </header>
 
@@ -413,7 +427,7 @@ export function AssessmentFlow({
               active={activeSection}
               profileComplete={profileComplete}
               answered={a.answeredCount}
-              total={a.questions.length}
+              total={a.scoped.length}
               exitHref={exitHref}
               stakeholders={audience === "client" ? invitedCount : undefined}
               onJump={reveal}
@@ -528,9 +542,29 @@ export function AssessmentFlow({
               </section>
             )}
 
+            {outCount > 0 && (
+              <div className="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest-900/10 bg-bone-50 px-5 py-4">
+                <p className="max-w-[56ch] text-[0.875rem] leading-relaxed text-forest-900/65">
+                  {outCount} {outCount === 1 ? "question does" : "questions do"} not apply to you, given
+                  your industry, footprint and materiality choice above, so{" "}
+                  {outCount === 1 ? "it is" : "they are"} left out of your score.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowOut((v) => !v)}
+                  aria-pressed={showOut}
+                  className="inline-flex min-h-11 items-center rounded-full border border-forest-900/15 px-4 text-[0.8125rem] font-medium text-forest-900 transition-colors hover:bg-forest-900/5"
+                >
+                  {showOut ? "Hide them" : "Show them"}
+                </button>
+              </div>
+            )}
+
             {/* ----------------------------- pillars ----------------------------- */}
-            {SECTIONS.map((section, sectionIndex) => {
-              const qs = a.questions.filter((q) => q.section === section.id);
+            {shownSections.map((section, sectionIndex) => {
+              const qs = a.questions.filter(
+                (q) => q.section === section.id && (showOut || a.noteFor(q) === null),
+              );
               const c = counts[section.id];
               return (
                 <section
@@ -556,9 +590,17 @@ export function AssessmentFlow({
                         question={question}
                         number={i + 1}
                         answer={a.answers[question.id]}
+                        scopeNote={a.noteFor(question)}
                         onBase={(v) => a.setBase(question, v)}
                         onFollowUp={(v) => a.setFollowUp(question, v)}
-                        flagged={flagOpen && a.answers[question.id]?.base == null}
+                        onRef={(text) => a.setEvidenceRef(question, text)}
+                        onFiles={(files) => a.setEvidenceFiles(question, files)}
+                        getSession={async () => {
+                          const s = a.session ?? (await a.ensureSession());
+                          return s ? { id: s.id, token: s.token } : null;
+                        }}
+                        withEvidence={audience === "client"}
+                        flagged={flagOpen && !isAnswered(a.answers[question.id])}
                       />
                     ))}
                   </ol>

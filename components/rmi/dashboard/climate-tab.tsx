@@ -114,7 +114,7 @@ export function ClimateTab({
       <Panel>
         <PanelHeading
           eyebrow="Greenhouse gases"
-          title="Your emissions inventory"
+          title="Emissions inventory and targets, gross basis (IFRS S2.29(a))"
           blurb="The figures IFRS S2 asks every reporter to disclose, in tonnes of CO2 equivalent. Fill in what you have measured and leave the rest at zero. Your totals add up as you type."
           aside={
             <div className="w-full sm:w-64">
@@ -198,7 +198,7 @@ export function ClimateTab({
       <Panel>
         <PanelHeading
           eyebrow="Exposure and investment"
-          title="Climate risk, opportunity and capital"
+          title="Climate exposure, capital deployment and internal carbon price (IFRS S2.29(b) to (f))"
           blurb="How much of the business sits in the path of climate risk, how much is aligned with the opportunity, and what you are putting behind it. Enter amounts in the currency you report in."
         />
         <div className="mt-6 overflow-x-auto">

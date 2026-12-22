@@ -11,10 +11,35 @@ import {
 } from "@/lib/rmi/store";
 import { assessmentAccessEmail, send } from "@/lib/rmi/mailer";
 import { dashboardUrl, siteUrl } from "@/lib/rmi/urls";
+import { cleanAnswer } from "@/lib/rmi/answers";
+import { ownFiles } from "@/lib/rmi/evidence";
+import { CLIENT_QUESTIONS } from "@/lib/rmi/questions";
+import { context, entityOf } from "@/lib/rmi/readiness";
 import { scoreAssessment, type Answers } from "@/lib/rmi/scoring";
+import { scoringFor } from "@/lib/rmi/settings";
 import { cleanWorkspace, type Workspace } from "@/lib/rmi/workspace";
 
 export const runtime = "nodejs";
+
+const CLIENT_IDS = new Set(CLIENT_QUESTIONS.map((q) => q.id));
+
+/** Only known questions, only the fields an answer can hold, and only this assessment's own files. */
+function cleanAnswers(input: unknown, assessmentId: string): Answers {
+  const out: Answers = {};
+  if (!input || typeof input !== "object") return out;
+  for (const [qid, raw] of Object.entries(input as Record<string, unknown>)) {
+    if (!CLIENT_IDS.has(qid)) continue;
+    const a = cleanAnswer(raw);
+    if (!a) continue;
+    if (a.evidence) {
+      const own = ownFiles(a.evidence, assessmentId);
+      if (own.length) a.evidence = own;
+      else delete a.evidence;
+    }
+    out[qid] = a;
+  }
+  return out;
+}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -212,13 +237,17 @@ export async function PATCH(request: Request) {
   // The score is worked out here from the stored answers. Whatever score the
   // browser worked out for its own results page is not what gets recorded, so
   // what the admin and the report see cannot be edited from the client.
-  const answers = body.answers ?? existing.answers;
+  const answers = body.answers ? cleanAnswers(body.answers, code) : existing.answers;
   const rescore = body.submit === true || (Boolean(body.answers) && existing.status === "submitted");
-  const scored = rescore ? scoreAssessment(answers, "client") : null;
+  // What is in scope, and the multiplier, come from the entity profile and the company's scoring settings.
+  const entity = { ...(existing.workspace ?? {}), ...(body.profile ? entityFrom(body.profile) : {}) };
+  const scored = rescore
+    ? scoreAssessment(answers, "client", context(entityOf(entity), await scoringFor(existing.companyId)))
+    : null;
 
   const updated = await updateAssessment(code, body.token, {
     ...(profile ? { profile } : {}),
-    ...(body.answers ? { answers: body.answers } : {}),
+    ...(body.answers ? { answers } : {}),
     ...(scored
       ? {
           score: {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { consolidateStakeholders } from "./consolidate";
-import { questionsFor, SECTIONS, SECTION_ORDER } from "./questions";
+import { questionsFor, SECTIONS, type PillarId } from "./questions";
 import { scoreAssessment, type Answers } from "./scoring";
 import type {
   Assessment,
@@ -351,7 +351,7 @@ function level(topicAnswer: { base: boolean | null; followUp: boolean | null } |
   return topicAnswer.followUp ? "Strategic" : "Adequate";
 }
 
-function pillarRows(answers: Answers, section: (typeof SECTION_ORDER)[number]): string {
+function pillarRows(answers: Answers, section: PillarId): string {
   const qs = questionsFor("client").filter((q) => q.section === section);
   const byWeight = [...qs].sort((a, b) => b.weight - a.weight);
   const weak = byWeight.filter((q) => answers[q.id]?.base === false).slice(0, 2);
@@ -381,7 +381,7 @@ function sampleReport(a: Assessment, responded: number, consensus: number | null
       ? "No stakeholder responses were returned, so this self-assessment has not been checked against an outside view."
       : `${responded} ${responded === 1 ? "stakeholder" : "stakeholders"} answered. Their consensus score is ${Math.round(consensus ?? 0)}/100.`;
 
-  const pillar = (n: number, id: (typeof SECTION_ORDER)[number], name: string) => {
+  const pillar = (n: number, id: PillarId, name: string) => {
     const r = s.sections.find((x) => x.id === id)!;
     return `## ${n}. Pillar ${["I", "II", "III", "IV"][n - 2]}: ${name}
 ${SECTIONS.find((x) => x.id === id)!.short} scored ${Math.round(r.score)}/100, which is ${r.level.toLowerCase()}.

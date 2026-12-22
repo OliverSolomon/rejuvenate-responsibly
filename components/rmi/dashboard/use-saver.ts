@@ -1,11 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Response } from "@/lib/rmi/answers";
 import type { Workspace } from "@/lib/rmi/workspace";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
-type Pending = { evidence: Record<string, string>; workspace?: Workspace };
+type AnswerEdit = { base?: Response; follow?: Response };
+type Pending = {
+  evidence: Record<string, string>;
+  answers: Record<string, AnswerEdit>;
+  workspace?: Workspace;
+};
+
+const isEmpty = (p: Pending) =>
+  Object.keys(p.evidence).length === 0 && Object.keys(p.answers).length === 0 && p.workspace === undefined;
 
 /**
  * Saves what a respondent types on the dashboard without making them press a
@@ -20,16 +29,15 @@ export function useDashboardSaver(id: string, token: string) {
   const [state, setState] = useState<SaveState>("idle");
   const [message, setMessage] = useState<string | null>(null);
 
-  const pending = useRef<Pending>({ evidence: {} });
+  const pending = useRef<Pending>({ evidence: {}, answers: {} });
   const timer = useRef<number | undefined>(undefined);
   const inflight = useRef<Promise<void>>(Promise.resolve());
 
   const send = useCallback(
     async (keepalive = false) => {
       const batch = pending.current;
-      const empty = Object.keys(batch.evidence).length === 0 && batch.workspace === undefined;
-      if (empty) return;
-      pending.current = { evidence: {} };
+      if (isEmpty(batch)) return;
+      pending.current = { evidence: {}, answers: {} };
 
       setState("saving");
       try {
@@ -45,15 +53,16 @@ export function useDashboardSaver(id: string, token: string) {
         }
         // Newer edits made while this was in flight are already queued; only
         // claim "saved" when there is nothing left waiting.
-        const waiting =
-          Object.keys(pending.current.evidence).length > 0 ||
-          pending.current.workspace !== undefined;
-        setState(waiting ? "saving" : "saved");
+        setState(isEmpty(pending.current) ? "saved" : "saving");
         setMessage(null);
       } catch (err) {
         // Put the batch back underneath whatever was typed since.
+        const newer = pending.current.answers;
+        const answers = { ...batch.answers };
+        for (const [qid, edit] of Object.entries(newer)) answers[qid] = { ...answers[qid], ...edit };
         pending.current = {
           evidence: { ...batch.evidence, ...pending.current.evidence },
+          answers,
           workspace: pending.current.workspace ?? batch.workspace,
         };
         setState("error");
@@ -87,6 +96,14 @@ export function useDashboardSaver(id: string, token: string) {
     [schedule],
   );
 
+  const saveAnswer = useCallback(
+    (questionId: string, edit: AnswerEdit) => {
+      pending.current.answers[questionId] = { ...pending.current.answers[questionId], ...edit };
+      schedule();
+    },
+    [schedule],
+  );
+
   const saveWorkspace = useCallback(
     (workspace: Workspace) => {
       pending.current.workspace = workspace;
@@ -111,5 +128,5 @@ export function useDashboardSaver(id: string, token: string) {
     };
   }, [flush]);
 
-  return { state, message, saveEvidence, saveWorkspace, flush };
+  return { state, message, saveEvidence, saveAnswer, saveWorkspace, flush };
 }

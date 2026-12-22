@@ -1,25 +1,13 @@
+import { type Answer, type Answers, isAnswered } from "./answers";
 import {
-  SECTIONS,
-  SECTION_ORDER,
-  questionsFor,
-  type Question,
-  type SectionId,
-} from "./questions";
+  computeRows,
+  DEFAULT_CONTEXT,
+  type Context,
+  type Row,
+} from "./readiness";
+import { PILLAR_ORDER, SECTIONS, questionsFor, type Question, type SectionId } from "./questions";
 
-export type Answer = {
-  /** Answer to the primary yes/no question. */
-  base: boolean | null;
-  /** Answer to the follow-up. Only asked when `base` is true. */
-  followUp: boolean | null;
-  /**
-   * Where the proof for a "yes" can be found, such as a policy title or a
-   * folder reference. Logged afterwards from the respondent dashboard, never
-   * asked in the form, and it plays no part in the score.
-   */
-  evidenceRef?: string;
-};
-
-export type Answers = Record<string, Answer>;
+export type { Answer, Answers };
 
 export type Tier = {
   name: "Bronze" | "Silver" | "Gold" | "Platinum";
@@ -86,9 +74,9 @@ export type ScoreResult = {
   tier: Tier;
   sections: SectionResult[];
   /** Topics answered "no" at the base question, heaviest first. */
-  gaps: { topic: string; question: string; section: SectionId; weight: number }[];
+  gaps: { topic: string; question: string; section: SectionId; weight: number; points: number }[];
   /** Topics answered "yes" but without the deeper practice. */
-  nearMisses: { topic: string; followUp: string; section: SectionId; weight: number }[];
+  nearMisses: { topic: string; followUp: string; section: SectionId; weight: number; points: number }[];
   answered: number;
   total: number;
 };
@@ -100,78 +88,34 @@ function levelFor(score: number): Tier["level"] {
   return "Emerging";
 }
 
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
 /**
- * Mirrors the workbook: each question carries a weight, the weights in each
- * sheet total 100. A "yes" on the primary question earns its full weight
- * (coverage); a "yes" on the follow-up earns the same weight again (depth).
- * The headline score is the mean of the two, so it always lands between 0 and 100.
+ * The headline RMI score for the four pillars, which is what the Bronze to
+ * Platinum tier is read from. It runs on the same engine as the IFRS readiness
+ * (see readiness.ts): out-of-scope and not-applicable questions leave the pool,
+ * a partial answer earns the partial factor, and dual-lens questions carry the
+ * country multiplier. With every question in scope and only yes and no answers
+ * it is exactly the workbook score: the mean of coverage and depth.
  */
 export function scoreAssessment(
   answers: Answers,
   audience: "client" | "stakeholder" = "client",
+  ctx: Context = DEFAULT_CONTEXT,
 ): ScoreResult {
-  const questions = questionsFor(audience);
+  const pillarQs = questionsFor(audience).filter((q) => (PILLAR_ORDER as SectionId[]).includes(q.section));
+  const rows = computeRows(pillarQs, answers, ctx);
+  const w = ctx.settings.baseWeightShare;
 
-  let coverageEarned = 0;
-  let depthEarned = 0;
-  let totalWeight = 0;
-  let answered = 0;
+  const sum = (list: Row[], key: "baseScore" | "followScore" | "adjBase" | "adjFollow") =>
+    list.reduce((acc, r) => acc + r[key], 0);
+  const pct = (earned: number, max: number) => (max > 0 ? round1((earned / max) * 100) : 0);
 
-  const perSection = new Map<
-    SectionId,
-    { cov: number; dep: number; weight: number; answered: number; total: number }
-  >();
-  for (const id of SECTION_ORDER) {
-    perSection.set(id, { cov: 0, dep: 0, weight: 0, answered: 0, total: 0 });
-  }
-
-  const gaps: ScoreResult["gaps"] = [];
-  const nearMisses: ScoreResult["nearMisses"] = [];
-
-  for (const q of questions) {
-    const bucket = perSection.get(q.section)!;
-    bucket.weight += q.weight;
-    bucket.total += 1;
-    totalWeight += q.weight;
-
-    const a = answers[q.id];
-    if (!a || a.base === null) continue;
-
-    answered += 1;
-    bucket.answered += 1;
-
-    if (a.base) {
-      coverageEarned += q.weight;
-      bucket.cov += q.weight;
-      if (a.followUp) {
-        depthEarned += q.weight;
-        bucket.dep += q.weight;
-      } else if (q.followUp) {
-        nearMisses.push({
-          topic: q.topic,
-          followUp: q.followUp,
-          section: q.section,
-          weight: q.weight,
-        });
-      }
-    } else {
-      gaps.push({
-        topic: q.topic,
-        question: q.question,
-        section: q.section,
-        weight: q.weight,
-      });
-    }
-  }
-
-  const pct = (earned: number, weight: number) =>
-    weight > 0 ? Math.round((earned / weight) * 1000) / 10 : 0;
-
-  const sections: SectionResult[] = SECTION_ORDER.map((id) => {
-    const b = perSection.get(id)!;
-    const coverage = pct(b.cov, b.weight);
-    const depth = pct(b.dep, b.weight);
-    const score = Math.round(((coverage + depth) / 2) * 10) / 10;
+  const sections: SectionResult[] = PILLAR_ORDER.map((id) => {
+    const here = rows.filter((r) => r.section === id && r.inScope);
+    const coverage = pct(sum(here, "baseScore"), sum(here, "adjBase"));
+    const depth = pct(sum(here, "followScore"), sum(here, "adjFollow"));
+    const score = round1(coverage * w + depth * (1 - w));
     const meta = SECTIONS.find((s) => s.id === id)!;
     return {
       id,
@@ -181,14 +125,31 @@ export function scoreAssessment(
       depth,
       score,
       level: levelFor(score),
-      answered: b.answered,
-      total: b.total,
+      answered: here.filter((r) => r.base !== null).length,
+      total: here.length,
     };
   });
 
-  const coverage = pct(coverageEarned, totalWeight);
-  const depth = pct(depthEarned, totalWeight);
-  const overall = Math.round(((coverage + depth) / 2) * 10) / 10;
+  const scoped = rows.filter((r) => r.inScope);
+  const coverage = round1(sum(scoped, "baseScore"));
+  const depth = round1(sum(scoped, "followScore"));
+  const overall = round1(coverage * w + depth * (1 - w));
+
+  const gaps: ScoreResult["gaps"] = [];
+  const nearMisses: ScoreResult["nearMisses"] = [];
+  for (const r of scoped) {
+    if (r.base === "no") {
+      gaps.push({ topic: r.topic, question: r.question, section: r.section, weight: r.effWeight, points: round1(r.gap) });
+    } else if ((r.base === "yes" || r.base === "partial") && r.followUp && r.follow !== "yes" && r.follow !== "na") {
+      nearMisses.push({
+        topic: r.topic,
+        followUp: r.followUp,
+        section: r.section,
+        weight: r.effWeight,
+        points: round1(r.gap),
+      });
+    }
+  }
 
   return {
     overall,
@@ -196,10 +157,10 @@ export function scoreAssessment(
     depth,
     tier: tierFor(overall),
     sections,
-    gaps: gaps.sort((a, b) => b.weight - a.weight),
-    nearMisses: nearMisses.sort((a, b) => b.weight - a.weight),
-    answered,
-    total: questions.length,
+    gaps: gaps.sort((a, b) => b.points - a.points),
+    nearMisses: nearMisses.sort((a, b) => b.points - a.points),
+    answered: scoped.filter((r) => r.base !== null).length,
+    total: scoped.length,
   };
 }
 
@@ -219,5 +180,5 @@ export function perceptionGap(
 }
 
 export function isComplete(answers: Answers, questions: Question[]): boolean {
-  return questions.every((q) => answers[q.id]?.base !== undefined && answers[q.id]?.base !== null);
+  return questions.every((q) => isAnswered(answers[q.id]));
 }

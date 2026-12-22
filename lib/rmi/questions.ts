@@ -1,9 +1,16 @@
-// Generated from "RMI Sustainability Self Assessment 2026.xlsx".
-// Do not hand-edit: regenerate from the source workbook instead.
+// The four pillar banks below are generated from "RMI Sustainability Self
+// Assessment 2026.xlsx". Do not hand-edit them: regenerate from the workbook.
+// The East African IFRS S1/S2 module lives in ea-questions.ts, and the IFRS
+// paragraph, lens and sector tags are added by question-meta.ts.
 
-export type SectionId = "governance" | "economic" | "environmental" | "social";
+import { EA_CLIENT_QUESTIONS, EA_STAKEHOLDER_QUESTIONS } from "./ea-questions";
+import { enrich, type Lens } from "./question-meta";
 
-export type Question = {
+export type PillarId = "governance" | "economic" | "environmental" | "social";
+export type EaDomainId = "ifrs" | "climate" | "group";
+export type SectionId = PillarId | EaDomainId;
+
+export type RawQuestion = {
   id: string;
   section: SectionId;
   topic: string;
@@ -14,16 +21,29 @@ export type Question = {
   gri: string | null;
 };
 
+export type Question = RawQuestion & {
+  /** The IFRS S1 and S2 paragraphs this question answers to. */
+  ref: string;
+  lens: Lens;
+  /** Sector groups it applies to: ALL, or a comma list such as ENR,AGF,EXT. */
+  sectorTag: string;
+  /** The SASB standard it draws on, in words. */
+  sasb: string;
+};
+
 export type Section = {
   id: SectionId;
   title: string;
   short: string;
   blurb: string;
+  /** The four RMI pillars score the headline tier. The IFRS domains score readiness. */
+  kind: "pillar" | "ifrs";
 };
 
 export const SECTIONS: Section[] = [
   {
     id: "governance",
+    kind: "pillar",
     title: "Corporate Governance",
     short: "Governance",
     blurb:
@@ -31,6 +51,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "economic",
+    kind: "pillar",
     title: "Economic Viability",
     short: "Economic",
     blurb:
@@ -38,6 +59,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "environmental",
+    kind: "pillar",
     title: "Environmental Impact",
     short: "Environmental",
     blurb:
@@ -45,21 +67,45 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "social",
+    kind: "pillar",
     title: "Social Responsibility",
     short: "Social",
     blurb:
       "How you treat people: employees, suppliers, customers and the communities you operate in.",
   },
+  {
+    id: "ifrs",
+    title: "EA IFRS S1/S2 Readiness and Compliance",
+    short: "IFRS readiness",
+    blurb:
+      "Whether you know which East African mandate applies to you, connect sustainability to the accounts, and could stand up to assurance.",
+    kind: "ifrs",
+  },
+  {
+    id: "climate",
+    title: "IFRS S2 Climate Measurement and Metrics",
+    short: "Climate metrics",
+    blurb:
+      "How you measure gross emissions, exposure, capital deployed and targets, the way IFRS S2 paragraph 29 asks.",
+    kind: "ifrs",
+  },
+  {
+    id: "group",
+    title: "Group Coordination and Multi-Country",
+    short: "Group",
+    blurb:
+      "How a group with operations in several countries keeps one boundary, one method and one calendar. Asked only of groups.",
+    kind: "ifrs",
+  },
 ];
 
-export const SECTION_ORDER: SectionId[] = [
-  "governance",
-  "economic",
-  "environmental",
-  "social",
-];
+/** The four pillars behind the headline RMI score and its tier. */
+export const PILLAR_ORDER: PillarId[] = ["governance", "economic", "environmental", "social"];
 
-export const CLIENT_QUESTIONS: Question[] = [
+/** Every domain the assessment asks about, in the order it asks. */
+export const SECTION_ORDER: SectionId[] = [...PILLAR_ORDER, "ifrs", "climate", "group"];
+
+const PILLAR_CLIENT_QUESTIONS: RawQuestion[] = [
   { id: "c-governance-board-oversight", section: "governance", topic: "Board Oversight", question: "Does the board of directors provide oversight on sustainability-related risks and strategies?", followUp: "Does a specific Board committee have formal responsibility for ESG performance?", weight: 1.3243, sdg: "SDG 16", gri: "GRI 2-9 to 2-18" },
   { id: "c-governance-leadership-accountability", section: "governance", topic: "Leadership & Accountability", question: "Is accountability for sustainability performance clearly assigned to specific leaders within the organization?", followUp: "Is executive compensation tied to the achievement of sustainability targets?", weight: 1.3243, sdg: "SDG 16", gri: "GRI 2-9 to 2-18" },
   { id: "c-governance-ethical-conduct", section: "governance", topic: "Ethical Conduct", question: "Does your company have policies and training in place to prevent corruption and bribery?", followUp: "Do you have a 24/7 anonymous whistleblowing hotline accessible to all employees?", weight: 1.3243, sdg: "SDG 16", gri: "GRI 205, 206" },
@@ -115,7 +161,7 @@ export const CLIENT_QUESTIONS: Question[] = [
   { id: "c-social-ubuntu-led-community-development", section: "social", topic: "Ubuntu-led Community Development", question: "Are your community development projects co-designed with local traditional leadership to ensure long-term communal self-reliance?", followUp: "Do you measure the success of these projects based on communal outcomes rather than just capital spend?", weight: 3.0, sdg: "SDG 11, 17", gri: "GRI 413" },
 ];
 
-export const STAKEHOLDER_QUESTIONS: Question[] = [
+const PILLAR_STAKEHOLDER_QUESTIONS: RawQuestion[] = [
   { id: "s-environmental-energy-management", section: "environmental", topic: "Energy Management", question: "Do you track and report total energy consumption across your operations?", followUp: "Have you set a target to reduce energy consumption by at least 10% in the next 3 years?", weight: 4.0, sdg: "SDG 7", gri: "GRI 302" },
   { id: "s-environmental-ghg-emissions", section: "environmental", topic: "GHG Emissions", question: "Does your company measure its Scope 1 and Scope 2 greenhouse gas emissions?", followUp: "Do you publicly disclose your carbon footprint via platforms like CDP or your annual report?", weight: 4.0, sdg: "SDG 13", gri: "GRI 305" },
   { id: "s-environmental-waste-reduction", section: "environmental", topic: "Waste Reduction", question: "Do you have a waste management program focused on reducing, reusing, and recycling?", followUp: "Is more than 30% of your total waste diverted from landfills or incineration?", weight: 2.1818, sdg: "SDG 12", gri: "GRI 306" },
@@ -158,6 +204,17 @@ export const STAKEHOLDER_QUESTIONS: Question[] = [
   { id: "s-economic-long-term-strategy", section: "economic", topic: "Long-term Strategy", question: "Is sustainability central to your long-term business strategy and value creation plan?", followUp: "Do you report on the long-term economic value generated for all stakeholders, not just shareholders?", weight: 2.1818, sdg: "SDG 8, 9", gri: "GRI 2" },
 ];
 
+export const CLIENT_QUESTIONS: Question[] = [
+  ...enrich(PILLAR_CLIENT_QUESTIONS),
+  ...EA_CLIENT_QUESTIONS,
+];
+
+export const STAKEHOLDER_QUESTIONS: Question[] = [
+  ...enrich(PILLAR_STAKEHOLDER_QUESTIONS),
+  ...EA_STAKEHOLDER_QUESTIONS,
+];
+
+/** Questions in the order they are asked: pillar by pillar, then the IFRS domains. */
 export function questionsFor(audience: "client" | "stakeholder"): Question[] {
   const bank = audience === "client" ? CLIENT_QUESTIONS : STAKEHOLDER_QUESTIONS;
   return SECTION_ORDER.flatMap((section) =>

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
+import { RESPONSE_LABEL } from "@/lib/rmi/answers";
+import type { GapRow } from "@/lib/rmi/readiness";
 import type { GapView, RespondentView } from "@/lib/rmi/respondent-dashboard";
 import { Empty, Panel, PanelHeading } from "./bits";
 
@@ -64,9 +66,60 @@ function GapList({
   );
 }
 
+/** The reference's ranked table: where you stand on each of the biggest gaps, and what proof you hold. */
+function TopTable({ gaps, empty, evidence }: { gaps: GapRow[]; empty: string; evidence: boolean }) {
+  if (gaps.length === 0) return <Empty>{empty}</Empty>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[52rem] text-left text-[0.875rem]">
+        <thead>
+          <tr className="border-b border-forest-900/10 text-[0.75rem] text-forest-900/50">
+            <th scope="col" className="py-2 pr-3 font-medium">Rank</th>
+            <th scope="col" className="px-3 py-2 font-medium">Domain</th>
+            <th scope="col" className="px-3 py-2 font-medium">Topic and question</th>
+            <th scope="col" className="px-3 py-2 font-medium">Response</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">Gap pts</th>
+            {evidence && <th scope="col" className="py-2 pl-3 font-medium">Evidence ref</th>}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-forest-900/8 align-top">
+          {gaps.map((g) => (
+            <tr key={g.id}>
+              <td className="py-3.5 pr-3 font-[family-name:var(--font-serif)] text-lg tabular-nums text-forest-900/40">
+                {String(g.rank).padStart(2, "0")}
+              </td>
+              <td className="px-3 py-3.5 text-[0.8125rem] text-forest-900/70">{g.domain}</td>
+              <td className="px-3 py-3.5">
+                <p className="font-medium">{g.topic}</p>
+                <p className="mt-0.5 max-w-[46ch] text-[0.8125rem] leading-snug text-forest-900/60">
+                  {g.followUpOnly && g.followUp ? g.followUp : g.question}
+                </p>
+                <p className="mt-1 text-[0.6875rem] text-forest-900/40">{g.ref}</p>
+              </td>
+              <td className="px-3 py-3.5">
+                {g.response ? RESPONSE_LABEL[g.response] : <span className="text-forest-900/45">Unanswered</span>}
+                {g.followUpOnly && <span className="block text-[0.75rem] text-forest-900/45">Deeper step missing</span>}
+              </td>
+              <td className="px-3 py-3.5 text-right">
+                <span className="rounded-full bg-lime-100 px-2.5 py-0.5 font-medium tabular-nums text-forest-700">
+                  +{g.points.toFixed(1)}
+                </span>
+              </td>
+              {evidence && (
+                <td className="py-3.5 pl-3 text-[0.8125rem]">
+                  {g.evidenceRef ? g.evidenceRef : g.hasEvidence ? "File attached" : <span className="text-forest-900/40">None logged</span>}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function GapsTab({ view }: { view: RespondentView }) {
   const unanswered = view.total - view.answered;
-  const { stakeholders: st } = view;
 
   return (
     <div className="flex flex-col gap-6">
@@ -89,9 +142,47 @@ export function GapsTab({ view }: { view: RespondentView }) {
 
       <Panel>
         <PanelHeading
+          eyebrow="Client readiness"
+          title="Top 10 readiness gaps"
+          blurb="Across every domain that is in scope for you, the ten questions where the most is still on the table. Each figure is the points it would add to your combined readiness."
+        />
+        <div className="mt-6">
+          <TopTable
+            gaps={view.ready.client.gaps}
+            evidence
+            empty="No gaps calculated yet. Answer the questionnaire and the biggest ones rank here."
+          />
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeading
+          eyebrow="Their view"
+          title="Top 10 stakeholder readiness gaps"
+          blurb="The same ranking, from what your stakeholders told you about you."
+        />
+        <div className="mt-6">
+          {view.ready.stakeholder ? (
+            <TopTable
+              gaps={view.ready.stakeholder.gaps}
+              evidence={false}
+              empty="Your stakeholders confirmed every practice they were asked about."
+            />
+          ) : (
+            <Empty>
+              {view.stakeholders.invited === 0
+                ? "Invite stakeholders from the Stakeholders tab and their view will show up here."
+                : "Nobody has answered yet. This fills in as soon as the first survey comes back."}
+            </Empty>
+          )}
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeading
           eyebrow="Start here"
           title="Practices you do not have yet"
-          blurb="Everything you answered no to, ranked by what it is worth. Each figure is how many points it would add to your overall score."
+          blurb="Everything you answered no to in the four pillars, ranked by what it is worth. Each figure is how many points it would add to your overall score."
         />
         <div className="mt-6">
           <GapList
@@ -113,37 +204,6 @@ export function GapsTab({ view }: { view: RespondentView }) {
             items={view.nearMisses}
             empty="Every practice you confirmed also has its deeper step."
           />
-        </div>
-      </Panel>
-
-      <Panel>
-        <PanelHeading
-          eyebrow="Their view"
-          title="What your stakeholders say is missing"
-          blurb="The practices most of the people you invited answered no to, from their own survey."
-        />
-        <div className="mt-6">
-          {st.consensus ? (
-            <>
-              <GapList
-                items={view.stakeholderGaps}
-                empty="Your stakeholders confirmed every practice they were asked about."
-              />
-              {st.received < 3 && (
-                <p className="mt-4 text-[0.8125rem] leading-relaxed text-forest-900/50">
-                  Only {st.received} {st.received === 1 ? "person has" : "people have"} answered, so
-                  treat this as a first impression rather than a consensus. Responses are always
-                  combined and never shown by name.
-                </p>
-              )}
-            </>
-          ) : (
-            <Empty>
-              {st.invited === 0
-                ? "Invite stakeholders from the Stakeholders tab and their view will show up here."
-                : "Nobody has answered yet. This fills in as soon as the first survey comes back."}
-            </Empty>
-          )}
         </div>
       </Panel>
     </div>

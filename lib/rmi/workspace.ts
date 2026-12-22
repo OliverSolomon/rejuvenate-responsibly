@@ -69,6 +69,11 @@ export type Workspace = {
   exposure?: Record<string, ExposureFigure>;
   /** Central Bank of Kenya adherence, for banks. See cbk.ts. */
   cbk?: CbkState;
+  /**
+   * Readiness, as a percent, that the respondent estimates for each other country
+   * in the group. Only the primary country is scored from the answers.
+   */
+  countryReadiness?: Record<string, number>;
   updatedAt?: string;
 };
 
@@ -301,6 +306,16 @@ export function cleanWorkspace(input: unknown): Workspace {
       };
     }
     out.exposure = exposure;
+  }
+
+  if (raw.countryReadiness && typeof raw.countryReadiness === "object") {
+    const cr: Record<string, number> = {};
+    for (const [code, v] of Object.entries(raw.countryReadiness as Record<string, unknown>)) {
+      if (!roadmapFor(code)) continue;
+      const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+      if (Number.isFinite(n)) cr[code.toUpperCase()] = Math.min(100, Math.max(0, Math.round(n * 10) / 10));
+    }
+    out.countryReadiness = cr;
   }
 
   const cbk = cleanCbk(raw.cbk);

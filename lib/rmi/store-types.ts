@@ -253,6 +253,8 @@ export type StoredSettings = {
       hidden?: boolean;
     }
   >;
+  /** How assessments are scored: partial credit, band floors, country multipliers. See scoring-settings.ts. */
+  scoring?: Partial<import("./scoring-settings").ScoringSettings>;
   /** Sample data loaded from the dashboard. Whether it shows is the view mode, not a setting. */
   samples?: { hidden?: boolean };
   /** An invented company kept for demonstrating, shown with a Sample badge. */

@@ -1,6 +1,9 @@
+import type { Answers, EvidenceFile, Response } from "./answers";
 import { consolidateStakeholders } from "./consolidate";
-import { SECTIONS, SECTION_ORDER, questionsFor, type SectionId } from "./questions";
+import { PILLAR_ORDER, SECTIONS, type SectionId } from "./questions";
+import { context, entityOf, readinessFor, type Readiness } from "./readiness";
 import { scoreAssessment, type Tier } from "./scoring";
+import { resolveScoring, type ScoringSettings } from "./scoring-settings";
 import type { Assessment, StakeholderResponse } from "./store-types";
 import { isSampleLike, isUndelivered } from "./store-types";
 import type { Workspace } from "./workspace";
@@ -53,11 +56,15 @@ export type EvidenceRowView = {
   section: SectionId;
   topic: string;
   question: string;
+  ref: string;
   sdg: string | null;
   gri: string | null;
+  /** Yes or partial. */
+  response: Response;
   /** Whether the deeper practice was also confirmed, so the audit trail can say how strong the claim is. */
   deep: boolean | null;
   evidenceRef: string;
+  files: EvidenceFile[];
 };
 
 export type ShareView = {
@@ -69,16 +76,8 @@ export type ShareView = {
   undelivered: boolean;
 };
 
-export type RespondentView = {
-  id: string;
-  token: string;
-  organisation: string;
-  /** A demo organisation, so the page can say so. */
-  sample: boolean;
-  contactName: string;
-  sector: string;
-  status: "draft" | "submitted";
-  submittedAt: string | null;
+/** The parts of the view that follow from the answers, so the browser can recompute them as answers change. */
+export type Live = {
   answered: number;
   total: number;
   /** Null for a draft: a score on half an assessment would only mislead. */
@@ -92,6 +91,24 @@ export type RespondentView = {
   gaps: GapView[];
   nearMisses: GapView[];
   stakeholderGaps: GapView[];
+  consensus: { overall: number; tier: Tier["name"]; level: Level } | null;
+  /** Overall self score minus overall stakeholder score. */
+  perceptionGap: number | null;
+  evidence: EvidenceRowView[];
+  /** Every domain, the IFRS ones included, scored on the shared engine. */
+  ready: { client: Readiness; stakeholder: Readiness | null };
+};
+
+export type RespondentView = Live & {
+  id: string;
+  token: string;
+  organisation: string;
+  /** A demo organisation, so the page can say so. */
+  sample: boolean;
+  contactName: string;
+  sector: string;
+  status: "draft" | "submitted";
+  submittedAt: string | null;
   stakeholders: {
     invited: number;
     received: number;
@@ -101,58 +118,63 @@ export type RespondentView = {
     perceptionGap: number | null;
     shares: ShareView[];
   };
-  evidence: EvidenceRowView[];
   report: { exists: boolean; sent: boolean };
   workspace: Workspace;
+  /** What the browser needs to recompute `Live` after an edit. */
+  answers: Answers;
+  stakeholderAnswers: Answers | null;
+  scoring: ScoringSettings;
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function buildRespondentView(
-  assessment: Assessment,
-  responses: StakeholderResponse[],
-): RespondentView {
-  const clientQs = questionsFor("client");
-  const self = scoreAssessment(assessment.answers, "client");
-  const submitted = assessment.status === "submitted";
+export type LiveInputs = {
+  answers: Answers;
+  /** The consolidated stakeholder answers, or null before anyone has answered. */
+  stakeholderAnswers: Answers | null;
+  workspace: Workspace;
+  scoring: ScoringSettings;
+  submitted: boolean;
+};
 
-  const clientWeight = clientQs.reduce((sum, q) => sum + q.weight, 0);
-  const stakeQs = questionsFor("stakeholder");
-  const stakeWeight = stakeQs.reduce((sum, q) => sum + q.weight, 0);
+/**
+ * Everything that follows from the answers. Pure, so the server runs it to
+ * render the page and the browser runs it again on each edit.
+ */
+export function computeLive(input: LiveInputs): Live {
+  const ctx = context(entityOf(input.workspace), input.scoring);
+  const self = scoreAssessment(input.answers, "client", ctx);
+  const theirs = input.stakeholderAnswers ? scoreAssessment(input.stakeholderAnswers, "stakeholder", ctx) : null;
+  const ready = {
+    client: readinessFor(input.answers, "client", ctx),
+    stakeholder: input.stakeholderAnswers ? readinessFor(input.stakeholderAnswers, "stakeholder", ctx) : null,
+  };
   const short = (id: SectionId) => SECTIONS.find((s) => s.id === id)?.short ?? id;
 
-  // A "no" gives up both the coverage and the depth point for that question, so
-  // it is worth its whole share of the score. A "yes" without the deeper step
-  // gives up only the depth half.
-  const asGap = (
-    g: { topic: string; question?: string; followUp?: string; section: SectionId; weight: number },
-    total: number,
-    share: number,
-  ): GapView => ({
+  const asGap = (g: {
+    topic: string;
+    question?: string;
+    followUp?: string;
+    section: SectionId;
+    points: number;
+  }): GapView => ({
     topic: g.topic,
     question: g.question ?? g.followUp ?? "",
     section: g.section,
     sectionShort: short(g.section),
-    points: round1((g.weight / total) * 100 * share),
+    points: round1(g.points),
     ...(g.followUp ? { followUp: g.followUp } : {}),
   });
 
-  /* ----------------------------- stakeholders ----------------------------- */
+  const affirmedRows = ready.client.rows.filter(
+    (r) => r.inScope && (r.base === "yes" || r.base === "partial"),
+  );
 
-  const received = responses.length;
-  const consolidated = received > 0 ? consolidateStakeholders(responses) : null;
-  const theirs = consolidated ? scoreAssessment(consolidated, "stakeholder") : null;
-
-  /* ------------------------------- pillars -------------------------------- */
-
-  const pillars: PillarView[] = SECTION_ORDER.map((id) => {
+  const pillars: PillarView[] = PILLAR_ORDER.map((id) => {
     const meta = SECTIONS.find((s) => s.id === id)!;
     const mine = self.sections.find((s) => s.id === id)!;
     const other = theirs?.sections.find((s) => s.id === id);
-
-    const affirmedHere = clientQs.filter(
-      (q) => q.section === id && assessment.answers[q.id]?.base === true,
-    );
+    const here = affirmedRows.filter((r) => r.section === id);
     return {
       id,
       title: meta.title,
@@ -169,42 +191,32 @@ export function buildRespondentView(
         ? { coverage: other.coverage, depth: other.depth, score: other.score, level: other.level }
         : null,
       gap: other ? round1(mine.score - other.score) : null,
-      affirmed: affirmedHere.length,
-      documented: affirmedHere.filter((q) => (assessment.answers[q.id]?.evidenceRef ?? "").trim())
-        .length,
+      affirmed: here.length,
+      documented: here.filter((r) => r.hasEvidence).length,
     };
   });
 
-  /* ------------------------------ audit trail ----------------------------- */
-
-  const evidence: EvidenceRowView[] = clientQs
-    .filter((q) => assessment.answers[q.id]?.base === true)
-    .map((q) => {
-      const a = assessment.answers[q.id];
-      return {
-        id: q.id,
-        section: q.section,
-        topic: q.topic,
-        question: q.question,
-        sdg: q.sdg,
-        gri: q.gri,
-        deep: q.followUp ? (a.followUp ?? null) : null,
-        evidenceRef: (a.evidenceRef ?? "").trim(),
-      };
-    });
+  const evidence: EvidenceRowView[] = affirmedRows.map((r) => {
+    const a = input.answers[r.id];
+    return {
+      id: r.id,
+      section: r.section,
+      topic: r.topic,
+      question: r.question,
+      ref: r.ref,
+      sdg: r.sdg,
+      gri: r.gri,
+      response: r.base as Response,
+      deep: r.followUp ? (a?.followUp ?? null) : null,
+      evidenceRef: r.evidenceRef,
+      files: a?.evidence ?? [],
+    };
+  });
 
   return {
-    id: assessment.id,
-    token: assessment.token,
-    organisation: assessment.profile.organisation,
-    sample: isSampleLike(assessment),
-    contactName: assessment.profile.contactName,
-    sector: assessment.profile.sector,
-    status: assessment.status,
-    submittedAt: assessment.submittedAt,
-    answered: self.answered,
-    total: self.total,
-    score: submitted
+    answered: ready.client.answered,
+    total: ready.client.inScope,
+    score: input.submitted
       ? {
           overall: self.overall,
           coverage: self.coverage,
@@ -213,16 +225,47 @@ export function buildRespondentView(
         }
       : null,
     pillars,
-    gaps: self.gaps.map((g) => asGap(g, clientWeight, 1)),
-    nearMisses: self.nearMisses.map((g) => asGap(g, clientWeight, 0.5)),
-    stakeholderGaps: theirs ? theirs.gaps.map((g) => asGap(g, stakeWeight, 1)) : [],
+    gaps: self.gaps.map(asGap),
+    nearMisses: self.nearMisses.map(asGap),
+    stakeholderGaps: theirs ? theirs.gaps.map(asGap) : [],
+    consensus: theirs ? { overall: theirs.overall, tier: theirs.tier.name, level: theirs.tier.level } : null,
+    perceptionGap: theirs ? round1(self.overall - theirs.overall) : null,
+    evidence,
+    ready,
+  };
+}
+
+export function buildRespondentView(
+  assessment: Assessment,
+  responses: StakeholderResponse[],
+  scoringSettings?: Partial<ScoringSettings>,
+): RespondentView {
+  const scoring = resolveScoring(scoringSettings);
+  const workspace = assessment.workspace ?? {};
+  const stakeholderAnswers = responses.length > 0 ? consolidateStakeholders(responses) : null;
+  const live = computeLive({
+    answers: assessment.answers,
+    stakeholderAnswers,
+    workspace,
+    scoring,
+    submitted: assessment.status === "submitted",
+  });
+
+  return {
+    ...live,
+    id: assessment.id,
+    token: assessment.token,
+    organisation: assessment.profile.organisation,
+    sample: isSampleLike(assessment),
+    contactName: assessment.profile.contactName,
+    sector: assessment.profile.sector,
+    status: assessment.status,
+    submittedAt: assessment.submittedAt,
     stakeholders: {
       invited: assessment.shares.length,
-      received,
-      consensus: theirs
-        ? { overall: theirs.overall, tier: theirs.tier.name, level: theirs.tier.level }
-        : null,
-      perceptionGap: theirs ? round1(self.overall - theirs.overall) : null,
+      received: responses.length,
+      consensus: live.consensus,
+      perceptionGap: live.perceptionGap,
       shares: assessment.shares.map((s) => ({
         name: s.name,
         relationship: s.relationship,
@@ -231,11 +274,13 @@ export function buildRespondentView(
         undelivered: isUndelivered(s),
       })),
     },
-    evidence,
     report: {
       exists: Boolean(assessment.report),
       sent: Boolean(assessment.report?.sentAt),
     },
-    workspace: assessment.workspace ?? {},
+    workspace,
+    answers: assessment.answers,
+    stakeholderAnswers,
+    scoring,
   };
 }

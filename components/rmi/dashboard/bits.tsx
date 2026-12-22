@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { RAG_LABEL, type Rag } from "@/lib/rmi/cbk";
 import type { Level } from "@/lib/rmi/respondent-dashboard";
+import type { BandName } from "@/lib/rmi/scoring-settings";
 import type { SaveState } from "./use-saver";
 
 /** The small pieces every tab is built from, so they all read the same. */
@@ -84,6 +85,23 @@ export function LevelChip({ level }: { level: Level }) {
       className={`inline-block rounded-full px-2.5 py-0.5 text-[0.75rem] font-medium ${LEVEL_STYLE[level]}`}
     >
       {level}
+    </span>
+  );
+}
+
+const BAND_STYLE: Record<BandName, string> = {
+  Advanced: "bg-lime-200 text-forest-800",
+  Developing: "bg-lime-100 text-forest-700",
+  Emerging: "bg-[#f4e4b8] text-[#6f5208]",
+  Baseline: "bg-clay-400/15 text-clay-500",
+};
+
+/** The readiness band, in words as well as colour. */
+export function BandChip({ band }: { band: BandName | null }) {
+  if (!band) return <span className="text-forest-900/40">{"—"}</span>;
+  return (
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-[0.75rem] font-medium ${BAND_STYLE[band]}`}>
+      {band}
     </span>
   );
 }

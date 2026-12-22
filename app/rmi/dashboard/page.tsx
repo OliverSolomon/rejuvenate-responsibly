@@ -6,6 +6,7 @@ import { pageMeta } from "@/lib/seo";
 import { RespondentDashboard } from "@/components/rmi/dashboard/respondent-dashboard";
 import { ButtonLink } from "@/components/ui/button";
 import { buildRespondentView } from "@/lib/rmi/respondent-dashboard";
+import { scoringFor } from "@/lib/rmi/settings";
 import { getAssessment, listStakeholderResponses, normaliseCode } from "@/lib/rmi/store";
 
 export const metadata: Metadata = pageMeta({
@@ -27,7 +28,8 @@ async function load(id: string | undefined, token: string | undefined): Promise<
     const assessment = await getAssessment(normaliseCode(id), token);
     if (!assessment) return { kind: "not-found" };
     const responses = await listStakeholderResponses(assessment.id);
-    return { kind: "ok", view: buildRespondentView(assessment, responses) };
+    const scoring = await scoringFor(assessment.companyId);
+    return { kind: "ok", view: buildRespondentView(assessment, responses, scoring) };
   } catch (err) {
     console.error("[rmi:dashboard] could not load", err);
     return { kind: "unavailable" };

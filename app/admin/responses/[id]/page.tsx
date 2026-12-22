@@ -13,6 +13,9 @@ import { daysUntilExpiry, reportExpired, reportExpiry } from "@/lib/rmi/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stat } from "@/components/dashboard/stat";
 import { roadmapFor } from "@/lib/rmi/roadmap";
+import { RESPONSE_LABEL } from "@/lib/rmi/answers";
+import { sizeLabel } from "@/lib/rmi/evidence";
+import { CLIENT_QUESTIONS } from "@/lib/rmi/questions";
 import {
   CONSOLIDATION_OPTIONS,
   FOOTPRINT_OPTIONS,
@@ -45,7 +48,10 @@ export default async function OrganisationPage({ params }: PageProps<"/admin/res
   const detail = await organisationDetail(id);
   if (!detail) notFound();
 
-  const { row, assessment, parties, selfScore, perception } = detail;
+  const { row, assessment, parties, selfScore, readiness, perception } = detail;
+  const files = Object.entries(assessment.answers).flatMap(([qid, a]) =>
+    (a.evidence ?? []).map((f) => ({ qid, ...f })),
+  );
   const report = assessment.report;
   const expiresAt = reportExpiry(report);
   const expired = reportExpired(report);
@@ -156,7 +162,7 @@ export default async function OrganisationPage({ params }: PageProps<"/admin/res
               ["Mobile", row.phone || "Not given"],
               [
                 "Evidence references",
-                `${evidenceCount} logged on the dashboard`,
+                `${evidenceCount} references and ${files.length} files logged`,
               ],
               ["Climate figures", hasClimateData(workspace) ? "Entered" : "None yet"],
               ["CBK adherence", workspace.cbk ? "Started" : "None yet"],
@@ -174,6 +180,95 @@ export default async function OrganisationPage({ params }: PageProps<"/admin/res
           )}
         </CardContent>
       </Card>
+
+      {/* Readiness on the shared engine: every domain, the biggest gaps, and the proof held */}
+      {readiness && (
+        <Card className="mt-8">
+          <CardHeader>
+            <CardTitle>Readiness and evidence</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="max-w-[80ch] text-[0.8125rem] leading-relaxed text-forest-900/55">
+              Combined readiness {readiness.totals.combined.toFixed(1)}%, band {readiness.totals.band}.{" "}
+              {readiness.inScope} of {readiness.total} questions are in scope for this entity and{" "}
+              {readiness.answered} are answered. The multiplier on dual-lens questions is{" "}
+              {readiness.multiplier.toFixed(2)}x.
+            </p>
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[40rem] border-collapse text-[0.875rem]">
+                <thead>
+                  <tr className="border-b border-forest-900/10 text-left">
+                    {["Domain", "In scope", "Answered", "Readiness", "Band", "Evidence"].map((h) => (
+                      <th key={h} className="py-2.5 pr-4 text-[0.6875rem] font-medium tracking-wide text-forest-900/50 uppercase">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {readiness.domains.map((d) => {
+                    const ev = readiness.evidence.find((e) => e.id === d.id);
+                    return (
+                      <tr key={d.id} className="border-b border-forest-900/6 last:border-0">
+                        <td className="py-2.5 pr-4 text-forest-900">{d.title}</td>
+                        <td className="py-2.5 pr-4 tabular-nums text-forest-900/70">{d.inScope}</td>
+                        <td className="py-2.5 pr-4 tabular-nums text-forest-900/70">{d.answered}</td>
+                        <td className="py-2.5 pr-4 tabular-nums text-forest-900/70">
+                          {d.readiness === null ? "--" : `${d.readiness.toFixed(1)}%`}
+                        </td>
+                        <td className="py-2.5 pr-4 text-forest-900/70">{d.band ?? "--"}</td>
+                        <td className="py-2.5 pr-4 tabular-nums text-forest-900/70">
+                          {ev && ev.affirmed ? `${ev.withEvidence} of ${ev.affirmed}` : "--"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {readiness.gaps.length > 0 && (
+              <>
+                <h3 className="mt-6 text-[0.9375rem] font-medium">Top gaps</h3>
+                <ol className="mt-3 flex flex-col gap-2 text-[0.875rem]">
+                  {readiness.gaps.slice(0, 5).map((g) => (
+                    <li key={g.id} className="flex flex-wrap items-baseline justify-between gap-3 border-b border-forest-900/6 pb-2">
+                      <span>
+                        <span className="font-medium">{g.topic}</span>{" "}
+                        <span className="text-forest-900/55">
+                          {g.response ? RESPONSE_LABEL[g.response] : "Unanswered"}
+                        </span>
+                      </span>
+                      <span className="tabular-nums text-forest-900/70">+{g.points.toFixed(1)} pts</span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+
+            <h3 className="mt-6 text-[0.9375rem] font-medium">Files attached as proof</h3>
+            {files.length === 0 ? (
+              <p className="mt-2 text-[0.875rem] text-forest-900/55">The client has not attached any files.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2 text-[0.875rem]">
+                {files.map((f) => (
+                  <li key={f.path} className="flex flex-wrap items-baseline justify-between gap-3 border-b border-forest-900/6 pb-2">
+                    <a
+                      href={`/api/dashboard/evidence?id=${encodeURIComponent(row.id)}&path=${encodeURIComponent(f.path)}`}
+                      className="font-medium text-forest-900 underline underline-offset-4"
+                    >
+                      {f.name}
+                    </a>
+                    <span className="text-forest-900/55">
+                      {CLIENT_QUESTIONS.find((q) => q.id === f.qid)?.topic ?? f.qid} · {sizeLabel(f.size)} · {formatDate(f.uploadedAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Parties involved */}
       <Card className="mt-8">

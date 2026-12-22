@@ -3,8 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHydrated } from "@/lib/use-hydrated";
 import { companyQuery } from "@/lib/rmi/link-company";
+import {
+  isAnswered,
+  withBase,
+  withFollow,
+  type Answers,
+  type EvidenceFile,
+  type Response,
+} from "@/lib/rmi/answers";
 import { questionsFor, type Question } from "@/lib/rmi/questions";
-import type { Answers } from "@/lib/rmi/scoring";
+import { context, entityOf, scopeNote, type Context, type Entity } from "@/lib/rmi/readiness";
+import { DEFAULT_SCORING, resolveScoring, type ScoringSettings } from "@/lib/rmi/scoring-settings";
 import type { Consolidation, Footprint, Materiality, SasbIndustry } from "@/lib/rmi/workspace";
 
 export type Profile = {
@@ -78,9 +87,25 @@ export function useAssessment(
   prefill?: Partial<Profile>,
   /** The contact that signed them in. It is always taken from `prefill`, whatever a saved draft says. */
   lockContact?: "email" | "phone",
+  /** For a stakeholder survey: the entity being asked about, which decides what applies. */
+  entityOverride?: Entity,
 ) {
   const questions = useMemo(() => questionsFor(audience), [audience]);
   const hydrated = useHydrated();
+  // The company's scoring rules, so the score shown here is the one that is kept.
+  const [scoring, setScoring] = useState<ScoringSettings>(DEFAULT_SCORING);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/rmi/config${companyQuery()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.scoring) setScoring(resolveScoring(d.scoring));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const serverBacked = audience === "client";
 
   const [saved] = useState(() => readSaved(storageKey));
@@ -118,6 +143,30 @@ export function useAssessment(
   useEffect(() => {
     latest.current = { profile, answers, session };
   }, [profile, answers, session]);
+
+  /**
+   * What applies to this entity. The entity details are filled in at the top of
+   * the form, so which questions are asked follows what the person has said
+   * about their industry, footprint and materiality.
+   */
+  const ctx: Context = useMemo(
+    () =>
+      context(
+        audience !== "client"
+          ? (entityOverride ?? {})
+          : entityOf({
+              sasb: profile.sasb,
+              footprint: profile.footprint,
+              additionalCountries: profile.additionalCountries,
+              materiality: profile.materiality,
+              country: profile.country,
+            }),
+        scoring,
+      ),
+    [audience, entityOverride, profile.sasb, profile.footprint, profile.additionalCountries, profile.materiality, profile.country, scoring],
+  );
+  const noteFor = useCallback((q: Question) => scopeNote(q, ctx.entity), [ctx]);
+  const scoped = useMemo(() => questions.filter((q) => scopeNote(q, ctx.entity) === null), [questions, ctx]);
 
   /* ----------------------------- local autosave ---------------------------- */
   useEffect(() => {
@@ -254,28 +303,40 @@ export function useAssessment(
 
   /* ------------------------------- answers --------------------------------- */
   const answeredCount = useMemo(
-    () => questions.filter((q) => answers[q.id]?.base != null).length,
-    [questions, answers],
+    () => scoped.filter((q) => isAnswered(answers[q.id])).length,
+    [scoped, answers],
   );
 
-  const setBase = useCallback((q: Question, value: boolean) => {
-    // Spread what was there so a document reference logged on the dashboard
-    // survives the form saving its answers again.
-    setAnswers((prev) => ({
-      ...prev,
-      [q.id]: {
-        ...prev[q.id],
-        base: value,
-        followUp: value ? (prev[q.id]?.followUp ?? null) : null,
-      },
-    }));
+  // Each setter spreads what was there, so a document reference or file logged
+  // on the dashboard survives the form saving its answers again.
+  const setBase = useCallback((q: Question, value: Response) => {
+    setAnswers((prev) => ({ ...prev, [q.id]: withBase(prev[q.id], value) }));
   }, []);
 
-  const setFollowUp = useCallback((q: Question, value: boolean) => {
-    setAnswers((prev) => ({
-      ...prev,
-      [q.id]: { ...prev[q.id], base: prev[q.id]?.base ?? true, followUp: value },
-    }));
+  const setFollowUp = useCallback((q: Question, value: Response) => {
+    setAnswers((prev) => ({ ...prev, [q.id]: withFollow(prev[q.id], value) }));
+  }, []);
+
+  const setEvidenceRef = useCallback((q: Question, text: string) => {
+    setAnswers((prev) => {
+      const cur = prev[q.id];
+      if (!cur) return prev;
+      const next = { ...cur };
+      if (text.trim()) next.evidenceRef = text;
+      else delete next.evidenceRef;
+      return { ...prev, [q.id]: next };
+    });
+  }, []);
+
+  const setEvidenceFiles = useCallback((q: Question, files: EvidenceFile[]) => {
+    setAnswers((prev) => {
+      const cur = prev[q.id];
+      if (!cur) return prev;
+      const next = { ...cur };
+      if (files.length) next.evidence = files;
+      else delete next.evidence;
+      return { ...prev, [q.id]: next };
+    });
   }, []);
 
   /** Wipes answers here and on the server, keeping the reference alive. */
@@ -305,11 +366,16 @@ export function useAssessment(
 
   return {
     questions,
+    scoped,
+    ctx,
+    noteFor,
     profile,
     setProfile,
     answers,
     setBase,
     setFollowUp,
+    setEvidenceRef,
+    setEvidenceFiles,
     answeredCount,
     session,
     ensureSession,

@@ -19,6 +19,7 @@ import { pricing, type Tier } from "./pricing";
 import { paletteCss, paletteFrom, type PaletteSeeds } from "./palette";
 import { currentScope, settingsCompany, viewMode, DEFAULT_COMPANY } from "./scope";
 import { site } from "@/lib/site";
+import { resolveScoring, type ScoringSettings } from "./scoring-settings";
 import {
   decryptSecret,
   encryptionAvailable,
@@ -919,4 +920,38 @@ export async function saveProfile(update: ProfileUpdate, by: string): Promise<vo
     next.updatedBy = by;
     return next;
   }, company);
+}
+
+/* -------------------------------------------------------------------------- */
+/* how assessments are scored                                                 */
+/* -------------------------------------------------------------------------- */
+
+/** The partial factor, band floors and country multipliers for a company, with defaults filled in. */
+export async function scoringFor(companyId: string = DEFAULT_COMPANY): Promise<ScoringSettings> {
+  return resolveScoring((await safeSettings(companyId)).scoring);
+}
+
+/** What the dashboard has saved for the company in view, for the admin form. */
+export async function scoringView(): Promise<{ settings: ScoringSettings; customised: boolean }> {
+  const stored = (await scopedSettings()).scoring;
+  return { settings: resolveScoring(stored), customised: Boolean(stored && Object.keys(stored).length) };
+}
+
+/** Saves the scoring settings. null goes back to the defaults. */
+export async function saveScoring(update: Partial<ScoringSettings> | null, by: string): Promise<ScoringSettings> {
+  const company = await writeCompany();
+  let saved: ScoringSettings = resolveScoring(undefined);
+  await changeSettings((current): StoredSettings => {
+    const next: StoredSettings = { ...current };
+    if (update === null) delete next.scoring;
+    else {
+      const merged = resolveScoring({ ...next.scoring, ...update, bands: { ...resolveScoring(next.scoring).bands, ...update.bands }, multipliers: { ...resolveScoring(next.scoring).multipliers, ...update.multipliers } });
+      next.scoring = merged;
+    }
+    saved = resolveScoring(next.scoring);
+    next.updatedAt = new Date().toISOString();
+    next.updatedBy = by;
+    return next;
+  }, company);
+  return saved;
 }

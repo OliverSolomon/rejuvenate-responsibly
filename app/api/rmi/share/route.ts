@@ -17,7 +17,11 @@ import { paymentHold } from "@/lib/rmi/payment-gate";
 import { generateReport } from "@/lib/rmi/report";
 import { reportConfigured } from "@/lib/rmi/settings";
 import { siteUrl } from "@/lib/rmi/urls";
+import { cleanAnswer } from "@/lib/rmi/answers";
+import { STAKEHOLDER_QUESTIONS } from "@/lib/rmi/questions";
+import { context, entityOf } from "@/lib/rmi/readiness";
 import { scoreAssessment, type Answers } from "@/lib/rmi/scoring";
+import { scoringFor } from "@/lib/rmi/settings";
 
 export const runtime = "nodejs";
 // after() inherits this, and the report call needs the headroom.
@@ -126,14 +130,25 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "That survey link is not valid." }, { status: 404 });
   }
 
-  const scored = scoreAssessment(body.answers, "stakeholder");
+  // Only known stakeholder questions, only the fields an answer can hold.
+  const known = new Set(STAKEHOLDER_QUESTIONS.map((q) => q.id));
+  const answers: Answers = {};
+  for (const [qid, raw] of Object.entries(body.answers)) {
+    const clean = known.has(qid) ? cleanAnswer(raw) : null;
+    if (clean) {
+      delete clean.evidence;
+      answers[qid] = clean;
+    }
+  }
+  const ctx = context(entityOf(found.assessment.workspace), await scoringFor(found.assessment.companyId));
+  const scored = scoreAssessment(answers, "stakeholder", ctx);
   await saveStakeholderResponse({
     assessmentId: found.assessment.id,
     shareToken: body.token,
     name: body.name?.trim() || found.share.name,
     email: found.share.email,
     relationship: body.relationship?.trim() || found.share.relationship,
-    answers: body.answers,
+    answers,
     score: {
       overall: scored.overall,
       coverage: scored.coverage,

@@ -34,7 +34,7 @@ export function SectionRail({
     ...(stakeholders === undefined
       ? []
       : [{ id: "stakeholders", label: "Stakeholders", answered: Math.min(1, stakeholders), total: 1 }]),
-    ...SECTIONS.map((s) => ({
+    ...SECTIONS.filter((s) => counts[s.id].total > 0).map((s) => ({
       id: s.id,
       label: s.title,
       answered: counts[s.id].answered,

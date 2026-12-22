@@ -4,6 +4,7 @@ import { pageMeta } from "@/lib/seo";
 import { BrandPanel } from "@/components/dashboard/brand-panel";
 import { CompaniesPanel } from "@/components/dashboard/companies-panel";
 import { OrganisationPanel } from "@/components/dashboard/organisation-panel";
+import { ScoringPanel } from "@/components/dashboard/scoring-panel";
 import { SamplesPanel } from "@/components/dashboard/samples-panel";
 import { SettingsForm } from "@/components/dashboard/settings-form";
 import { SettingsTabs, type Tab } from "@/components/dashboard/settings-tabs";
@@ -20,6 +21,7 @@ import {
   brandAssets,
   contactDetails,
   place,
+  scoringView,
   settingsView,
   socialLinks,
   tiers,
@@ -82,8 +84,8 @@ export default async function SettingsPage() {
   // say so here rather than failing the page on the first missing column.
   const blocked = status !== null && !status.schemaReady;
 
-  const [view, loaded, brand, template, where, contact, socials, priced] = blocked
-    ? [null, { assessments: 0, responses: 0 }, {}, { version: 0 }, null, null, [], []]
+  const [view, loaded, brand, template, where, contact, socials, priced, scoring] = blocked
+    ? [null, { assessments: 0, responses: 0 }, {}, { version: 0 }, null, null, [], [], null]
     : await Promise.all([
         settingsView(),
         countSamples(scope?.companyId ? [scope.companyId] : undefined),
@@ -93,6 +95,7 @@ export default async function SettingsPage() {
         contactDetails(),
         socialLinks(),
         tiers(),
+        scoringView(),
       ]);
 
   const currency = where?.currency ?? "USD";
@@ -172,6 +175,19 @@ export default async function SettingsPage() {
             section="pricing"
           />
         </div>
+      ) : (
+        storage
+      ),
+    },
+    {
+      id: "scoring",
+      label: "Scoring and multipliers",
+      panel: scoring ? (
+        <ScoringPanel
+          initial={scoring.settings}
+          customised={scoring.customised}
+          readOnly={scope?.role === "member"}
+        />
       ) : (
         storage
       ),

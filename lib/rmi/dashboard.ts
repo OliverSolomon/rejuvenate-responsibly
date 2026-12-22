@@ -1,9 +1,10 @@
 import "server-only";
 
-import { SECTION_ORDER, type SectionId } from "./questions";
+import { PILLAR_ORDER, type SectionId } from "./questions";
+import { context, entityOf, readinessFor, type Readiness } from "./readiness";
 import { scoreAssessment } from "./scoring";
 import { currentScope } from "./scope";
-import { samplesHidden } from "./settings";
+import { samplesHidden, scoringFor } from "./settings";
 import { isSampleLike } from "./store-types";
 import {
   getAssessment,
@@ -169,6 +170,8 @@ export type OrganisationDetail = {
   parties: PartyRow[];
   /** Self-assessment score, recomputed so the detail view never shows a stale number. */
   selfScore: ReturnType<typeof scoreAssessment> | null;
+  /** Every domain on the shared scoring engine, with the IFRS ones included. */
+  readiness: Readiness | null;
   /** How the client's view compares with the stakeholder consensus, per pillar. */
   perception: { section: SectionId; title: string; self: number; others: number }[];
   responses: StakeholderResponse[];
@@ -209,13 +212,16 @@ export async function organisationDetail(
     };
   });
 
+  const ctx = context(entityOf(assessment.workspace), await scoringFor(assessment.companyId));
   const selfScore =
     Object.keys(assessment.answers).length > 0
-      ? scoreAssessment(assessment.answers, "client")
+      ? scoreAssessment(assessment.answers, "client", ctx)
       : null;
+  const readiness =
+    Object.keys(assessment.answers).length > 0 ? readinessFor(assessment.answers, "client", ctx) : null;
 
   const perception = selfScore
-    ? SECTION_ORDER.map((section) => {
+    ? PILLAR_ORDER.map((section) => {
         const self = selfScore.sections.find((s) => s.id === section);
         const theirs = responses
           .map((r) => r.score.sections.find((s) => s.id === section)?.score)
@@ -231,7 +237,7 @@ export async function organisationDetail(
       })
     : [];
 
-  return { row, assessment, parties, selfScore, perception, responses };
+  return { row, assessment, parties, selfScore, readiness, perception, responses };
 }
 
 export type Analytics = {
@@ -273,7 +279,7 @@ export async function analytics(): Promise<Analytics> {
 
   for (const a of submitted) {
     if (Object.keys(a.answers).length === 0) continue;
-    const scored = scoreAssessment(a.answers, "client");
+    const scored = scoreAssessment(a.answers, "client", context(entityOf(a.workspace)));
 
     for (const s of scored.sections) {
       const row = pillarTotals.get(s.id) ?? { sum: 0, n: 0, title: s.title };
@@ -317,7 +323,7 @@ export async function analytics(): Promise<Analytics> {
         };
       })
       .filter((p) => p.addresses > 0),
-    pillars: SECTION_ORDER.map((id) => {
+    pillars: PILLAR_ORDER.map((id) => {
       const row = pillarTotals.get(id);
       return {
         section: id,
