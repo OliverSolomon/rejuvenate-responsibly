@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountShell } from "@/components/rmi/account-shell";
 import { ButtonLink } from "@/components/ui/button";
+import { adminSwitchFor } from "@/lib/rmi/admin-link";
 import { assessmentsFor, currentRespondent, maskContactKey } from "@/lib/rmi/respondent-auth";
 import { pageMeta } from "@/lib/seo";
 
@@ -27,10 +28,13 @@ export default async function AccountPage() {
   if (!key) redirect("/rmi/login");
 
   const owned = await assessmentsFor(key);
-  if (owned.length === 1) redirect(href(owned[0].id, owned[0].token));
+  const adminSwitch = await adminSwitchFor(key);
+  // A person who also has a dashboard account lands here even with one
+  // assessment, so the choice between the two sides is never skipped.
+  if (owned.length === 1 && !adminSwitch) redirect(href(owned[0].id, owned[0].token));
 
   return (
-    <AccountShell contact={maskContactKey(key)} count={owned.length}>
+    <AccountShell contact={maskContactKey(key)} count={owned.length} adminSwitch={adminSwitch}>
       <header>
         <h1 className="display text-[clamp(1.75rem,3.6vw,2.5rem)]">
           {owned.length === 0 ? "Welcome" : "Your assessments"}

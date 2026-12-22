@@ -14,6 +14,7 @@ export function AccountShell({
   contact,
   count,
   mode = "account",
+  adminSwitch = null,
   children,
 }: {
   /** The masked email or number they signed in with. */
@@ -21,6 +22,8 @@ export function AccountShell({
   count: number;
   /** "assessment" is the form itself: starting another from here would be circular. */
   mode?: "account" | "assessment";
+  /** Set when the signed-in contact also has a dashboard account: the way to the admin side. */
+  adminSwitch?: { href: string; live: boolean } | null;
   children: ReactNode;
 }) {
   const groups: NavGroup[] = [
@@ -58,6 +61,12 @@ export function AccountShell({
           <p className="truncate px-3 pb-1 text-[0.75rem] text-bone-50/45">
             Signed in as <span className="text-bone-50/70">{contact}</span>
           </p>
+          {adminSwitch && (
+            <Link href={adminSwitch.href} className={SIDEBAR_ROW}>
+              <Icon name="switch" className="h-[1.125rem] w-[1.125rem] shrink-0" />
+              <span>Switch to admin side</span>
+            </Link>
+          )}
           <RespondentLogoutButton bare className={`${SIDEBAR_ROW} cursor-pointer`}>
             <Icon name="logout" className="h-[1.125rem] w-[1.125rem] shrink-0" />
             <span>Log out</span>

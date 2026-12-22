@@ -53,6 +53,8 @@ export type TeamMember = {
   email: string;
   companyId: string;
   name: string | null;
+  /** Mobile number, kept as typed. Lets them reach the admin side from a phone sign-in. */
+  phone: string;
   role: TeamRole;
   addedAt: string;
   invitedBy: string | null;
@@ -246,6 +248,7 @@ async function authUsers(): Promise<Map<string, User>> {
 }
 
 type NeonAdminRow = AdminRow & {
+  phone: string | null;
   last_sign_in_at: string | null;
   email_confirmed_at: string | null;
 };
@@ -264,7 +267,7 @@ async function listTeamNeon(view: TeamView): Promise<TeamMember[]> {
   let rows: NeonAdminRow[];
   try {
     ({ rows } = await query<NeonAdminRow>(
-      `select id, email, full_name, role, company_id, created_at, invited_by, invited_at,
+      `select id, email, full_name, phone, role, company_id, created_at, invited_by, invited_at,
               last_sign_in_at, email_confirmed_at
          from rmi_admins
          ${where.length ? `where ${where.join(" and ")}` : ""}
@@ -283,6 +286,7 @@ async function listTeamNeon(view: TeamView): Promise<TeamMember[]> {
     email: row.email,
     companyId: row.company_id ?? "default",
     name: row.full_name,
+    phone: row.phone ?? "",
     role: asRole(row.role),
     addedAt: row.created_at,
     invitedBy: row.invited_by,
@@ -317,6 +321,7 @@ export async function listTeam(view: TeamView): Promise<TeamMember[]> {
       email: row.email,
       companyId: row.company_id ?? "default",
       name: row.full_name,
+      phone: "",
       role: asRole(row.role),
       addedAt: row.created_at,
       invitedBy: row.invited_by,
@@ -579,6 +584,26 @@ export async function updateName(
   await member(id, view);
   const failure = await patchAdmin(id, { full_name: name });
   if (failure) throw new TeamError(`The name could not be changed: ${failure}`, 502);
+  return member(id, view);
+}
+
+/**
+ * A mobile number for the account. It is what a phone sign-in on the client
+ * side is matched against, so it is stored as typed and compared as digits.
+ * Only the Neon-backed team has the column.
+ */
+export async function updatePhone(id: string, phone: unknown, view: TeamView): Promise<TeamMember> {
+  if (!neon()) throw new TeamError("Mobile numbers are only kept on the Neon-backed team.", 409);
+  const text = typeof phone === "string" ? phone.trim() : "";
+  if (text) {
+    const digits = text.replace(/\D/g, "");
+    if (digits.length < 9 || digits.length > 15) {
+      throw new TeamError("Enter the number with its country code, for example +254 712 345 678.", 400);
+    }
+  }
+  await member(id, view);
+  const failure = await patchAdmin(id, { phone: text.slice(0, 30) });
+  if (failure) throw new TeamError(`The number could not be saved: ${failure}`, 502);
   return member(id, view);
 }
 

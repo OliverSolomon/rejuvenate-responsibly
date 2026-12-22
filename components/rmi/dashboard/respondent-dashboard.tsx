@@ -88,6 +88,7 @@ export function RespondentDashboard({
   view: initial,
   signedIn = false,
   accountLabel = null,
+  adminSwitch = null,
   initialTab,
   openReport = false,
 }: {
@@ -96,6 +97,8 @@ export function RespondentDashboard({
   signedIn?: boolean;
   /** The masked email or number they signed in with, for the foot of the sidebar. */
   accountLabel?: string | null;
+  /** Set when the signed-in contact also has a dashboard account: the way to the admin side. */
+  adminSwitch?: { href: string; live: boolean } | null;
   initialTab?: string;
   /** Open the report dialog straight away, as when returning from the payment page. */
   openReport?: boolean;
@@ -347,6 +350,12 @@ export function RespondentDashboard({
         <p className="truncate px-3 pb-1 text-[0.75rem] text-bone-50/45">
           Signed in as <span className="text-bone-50/70">{accountLabel}</span>
         </p>
+      )}
+      {adminSwitch && (
+        <Link href={adminSwitch.href} className={SIDEBAR_ROW}>
+          <Icon name="switch" className="h-[1.125rem] w-[1.125rem] shrink-0" />
+          <span>Switch to admin side</span>
+        </Link>
       )}
       <RespondentLogoutButton bare className={`${SIDEBAR_ROW} cursor-pointer`}>
         <Icon name="logout" className="h-[1.125rem] w-[1.125rem] shrink-0" />

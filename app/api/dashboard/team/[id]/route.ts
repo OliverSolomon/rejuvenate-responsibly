@@ -7,6 +7,7 @@ import {
   removeMember,
   setMemberPassword,
   updateName,
+  updatePhone,
 } from "@/lib/rmi/team";
 import { deliverInvitation } from "@/lib/rmi/team-invite";
 import { canManageTeam, currentScope, teamView } from "@/lib/rmi/scope";
@@ -95,6 +96,9 @@ export async function PATCH(
       case "name":
         return NextResponse.json({ member: await updateName(id, body.fullName, view) });
 
+      case "phone":
+        return NextResponse.json({ member: await updatePhone(id, body.phone, view) });
+
       case "password": {
         const member = await setMemberPassword(id, body.password, view);
         return NextResponse.json({
@@ -116,7 +120,7 @@ export async function PATCH(
 
       default:
         return NextResponse.json(
-          { error: "Say what to do: role, name, password or invite." },
+          { error: "Say what to do: role, name, phone, password or invite." },
           { status: 400 },
         );
     }

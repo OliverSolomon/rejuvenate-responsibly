@@ -27,7 +27,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
             For the Rejuvenate Responsibly team. Clients reach their own assessment through
             the link we email them and never need an account.
           </p>
-          <SignInForm reason={pick("error")} next={pick("next")} mode={authMode()} />
+          <SignInForm reason={pick("error")} next={pick("next")} email={pick("email")} mode={authMode()} />
           {/* The build may not have had the Supabase settings to compile in. */}
           {authMode() === "supabase" && <SupabaseRuntimeConfig />}
         </div>

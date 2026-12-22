@@ -19,15 +19,18 @@ const REASONS: Record<string, string> = {
 export function SignInForm({
   reason,
   next,
+  email: presetEmail,
   mode = "supabase",
 }: {
   reason?: string;
   next?: string;
+  /** Filled in when someone arrives from the client side, so only the password is left. */
+  email?: string;
   /** Which system holds the accounts. Set by the page from the server's settings. */
   mode?: "neon" | "supabase";
 }) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(presetEmail ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<null | "password">(null);
   const [error, setError] = useState<string | null>(reason ? (REASONS[reason] ?? null) : null);

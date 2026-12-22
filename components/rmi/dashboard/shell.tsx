@@ -23,6 +23,7 @@ export type IconName =
   | "export"
   | "logout"
   | "login"
+  | "switch"
   | "website";
 
 const ICONS: Record<IconName, string> = {
@@ -37,6 +38,7 @@ const ICONS: Record<IconName, string> = {
   export: "M10 3v10M6 9l4 4 4-4M3 17h14",
   logout: "M8 3H4v14h4M13 6l4 4-4 4M17 10H8",
   login: "M12 3h4v14h-4M7 6l-4 4 4 4M3 10h9",
+  switch: "M4 7h11l-3-3M16 13H5l3 3",
   website: "M12 4l-6 6 6 6",
 };
 

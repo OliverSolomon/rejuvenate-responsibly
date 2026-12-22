@@ -68,6 +68,22 @@ export function UserMenu({
     }
   }
 
+  /** Same person, client side: the email their password proved becomes a client sign-in. */
+  async function toClientSide() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/rmi/login/switch", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { next?: string };
+      if (res.ok) {
+        window.location.assign(data.next ?? "/rmi/account");
+        return;
+      }
+    } catch {
+      // Fall through and let them try again.
+    }
+    setBusy(false);
+  }
+
   async function signOut() {
     setBusy(true);
     if (mode === "neon") {
@@ -141,6 +157,16 @@ export function UserMenu({
           >
             View the website
           </Link>
+          {mode === "neon" && (
+            <button
+              type="button"
+              onClick={() => void toClientSide()}
+              disabled={busy}
+              className="block w-full rounded-xl px-3 py-2 text-left text-[0.8125rem] text-forest-900/80 hover:bg-forest-900/[0.05] disabled:opacity-50"
+            >
+              Switch to client dashboard
+            </button>
+          )}
           <button
             type="button"
             onClick={signOut}

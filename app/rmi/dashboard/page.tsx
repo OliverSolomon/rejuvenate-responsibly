@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { adminSwitchFor } from "@/lib/rmi/admin-link";
 import { currentRespondent, maskContactKey } from "@/lib/rmi/respondent-auth";
 import { Logo } from "@/components/ui/logo";
 import type { Metadata } from "next";
@@ -60,6 +61,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/rmi/da
 
   const outcome = await load(pick("id"), pick("t"));
   const respondent = await currentRespondent();
+  const adminSwitch = await adminSwitchFor(respondent);
 
   if (outcome.kind === "ok") {
     return (
@@ -67,6 +69,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/rmi/da
         view={outcome.view}
         signedIn={respondent !== null}
         accountLabel={respondent ? maskContactKey(respondent) : null}
+        adminSwitch={adminSwitch}
         initialTab={pick("tab")}
         openReport={pick("report") === "1"}
       />

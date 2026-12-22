@@ -347,6 +347,7 @@ export function TeamPanel({
                 </p>
                 <p className="mt-1 text-[0.8125rem] text-forest-900/55">
                   {member.name ? `${member.email} · ` : ""}
+                  {member.phone ? `${member.phone} · ` : ""}
                   added {fmt(member.addedAt)}
                   {member.invitedBy ? ` by ${member.invitedBy}` : ""}
                   {member.lastSignInAt ? ` · last signed in ${fmt(member.lastSignInAt)}` : ""}
@@ -377,6 +378,25 @@ export function TeamPanel({
                       Resend the link
                     </Button>
                   )}
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={working}
+                    onClick={() => {
+                      const next = window.prompt(
+                        `Mobile number for ${member.name || member.email}, with country code. Leave it empty to remove it. They can then switch to the admin side after signing in to their client dashboard with it.`,
+                        member.phone,
+                      );
+                      if (next === null) return;
+                      void act(member, { action: "phone", phone: next }, () => ({
+                        kind: "ok",
+                        text: next.trim() ? `Saved ${next.trim()} for ${member.email}.` : `Removed the number for ${member.email}.`,
+                      }));
+                    }}
+                  >
+                    {member.phone ? "Change mobile number" : "Add mobile number"}
+                  </Button>
 
                   <Button
                     variant="ghost"
